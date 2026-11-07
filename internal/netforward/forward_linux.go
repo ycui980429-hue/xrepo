@@ -16,6 +16,7 @@ import (
 	"net"
 	"os"
 	"sync"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -73,7 +74,11 @@ func muxServe() error {
 		for {
 			conn, err := listener.Accept()
 			if err != nil {
-				return // 监听随进程退出。
+				// 单次错误不退出：EINTR 等瞬态错误后继续接受，
+				// 循环死亡会让所有后续连接永久挂起（实测教训）。
+				fmt.Fprintf(os.Stderr, "[netforward] mux Accept 错误（继续）: %v\n", err)
+				time.Sleep(100 * time.Millisecond)
+				continue
 			}
 			go handleMuxConn(conn)
 		}
@@ -138,7 +143,7 @@ func UnregisterForward(targetPort int) {
 //
 // 只在进程启动时创建一次、永不关闭，因此裸 fd 的 Accept 阻塞
 // 不会造成端口泄漏问题。返回 *os.File 以满足 net.Listener 接口
-// （Accept 返回的连接经 FileConn 封装，支持标准读写）。
+// （Accept 返回裸 fd 连接，阻塞读写，无 deadline 需求）。
 func listenVsockRaw(port int) (net.Listener, error) {
 	fd, err := unix.Socket(unix.AF_VSOCK, unix.SOCK_STREAM|unix.SOCK_CLOEXEC, 0)
 	if err != nil {
@@ -172,14 +177,10 @@ func (l *rawListener) Accept() (net.Conn, error) {
 			}
 			return nil, err
 		}
-		file := os.NewFile(uintptr(connFd), l.name)
-		// FileConn 把连接 fd 交给 netpoller（支持 deadline 与并发关闭）。
-		conn, err := net.FileConn(file)
-		_ = file.Close()
-		if err != nil {
-			return nil, fmt.Errorf("封装 vsock 连接失败: %w", err)
-		}
-		return conn, nil
+		// 裸 fd 连接（muxConn）：AF_VSOCK 上不能用 netpoller——
+		// net.FileConn 的注册在部分内核上行为异常，且失败会
+		// 静默杀死整个 accept 循环（所有后续连接全部挂起）。
+		return &muxConn{fd: connFd, name: l.name}, nil
 	}
 }
 

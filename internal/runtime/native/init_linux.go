@@ -357,6 +357,10 @@ func applyMounts(rootfs, mountsParam string) error {
 		if err := os.MkdirAll(source, 0o755); err != nil {
 			return fmt.Errorf("创建卷源目录失败 %s: %w", source, err)
 		}
+		// 目录链权限兜底：容器内进程常以非 root 运行（如 nginx 的
+		// worker 用户），目录链上任一 0750/0700 都会表现为 403/拒绝
+		// 而不是「文件不存在」，极难排查（实测踩坑）。
+		_ = os.Chmod(source, 0o755)
 		// 挂载点：镜像内可能已存在（如 nginx 的 html 目录），缺则创建。
 		if err := os.MkdirAll(filepath.Join(rootfs, target), 0o755); err != nil {
 			return fmt.Errorf("创建挂载点失败 %s: %w", target, err)
