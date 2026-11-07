@@ -42,6 +42,8 @@ type Container struct {
 	Import *ImportService
 	// Remote 远程拉取服务（从 Docker Hub 等外部仓库拉取入库）。
 	Remote *RemotePullService
+	// RemotePush 远程推送服务（推送到外部 Registry）。
+	RemotePush *RemotePushService
 	// Export 导出服务。
 	Export *ExportService
 	// Gc 垃圾回收服务。
@@ -88,6 +90,7 @@ func NewContainer(ctx context.Context, cfg *config.Config) (*Container, error) {
 	container.Image = NewImageService(cfg, st, blobs, container.Repository, container.Audit)
 	container.Import = NewImportService(cfg, st, blobs, container.Image, container.Audit)
 	container.Remote = NewRemotePullService(container.Image, container.Audit)
+	container.RemotePush = NewRemotePushService(container.Image, container.Audit)
 	container.Export = NewExportService(cfg, st, blobs, container.Audit)
 	container.Gc = NewGcService(cfg, st, blobs, container.Audit)
 	container.Token = NewTokenService(cfg.Auth, st.User, st.Repository)

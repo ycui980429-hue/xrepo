@@ -340,6 +340,11 @@ func (a *App) runPull(args []string) int {
 		return ExitOk
 	}
 
+	// 双位置参数：远程推送（xrepo push 本仓库镜像 外部目标）。
+	if flags.NArg() >= 2 {
+		return a.runRemotePush(flags.Arg(0), flags.Arg(1), *remoteUser, *remotePass, client)
+	}
+
 	// 不带 -f：从外部仓库远程拉取入库。
 	payload := map[string]string{
 		"image":    reference,
@@ -401,3 +406,33 @@ func humanBytes(size int64) string {
 
 // ensure strings referenced（后续命令扩展使用）。
 var _ = strings.TrimSpace
+
+// runRemotePush 把本仓库镜像推送到外部 Registry（方案 §6.1 Registry v2 推送）。
+func (a *App) runRemotePush(localImage, remoteRef, remoteUser, remotePass string, client *apiClient) int {
+	payload := map[string]string{"image": localImage, "remote": remoteRef}
+	if remoteUser != "" {
+		payload["username"] = remoteUser
+		payload["password"] = remotePass
+	}
+	fmt.Fprintf(a.stdout, "正在推送 %s → %s（层数较多时需要数分钟）...\n", localImage, remoteRef)
+	resp, err := client.doJson(http.MethodPost, "/api/v1/images/remote-push", payload)
+	if err != nil {
+		fmt.Fprintf(a.stderr, "远程推送失败：%v\n", err)
+		return ExitFailure
+	}
+	var data struct {
+		Repository    string `json:"repository"`
+		Tag           string `json:"tag"`
+		Digest        string `json:"digest"`
+		LayersPushed  int    `json:"layersPushed"`
+		LayersSkipped int    `json:"layersSkipped"`
+		Destination   string `json:"destination"`
+	}
+	if err := json.Unmarshal(resp.Data, &data); err != nil {
+		fmt.Fprintf(a.stderr, "解析结果失败：%v\n", err)
+		return ExitFailure
+	}
+	fmt.Fprintf(a.stdout, "已推送：%s:%s → %s（%s，上传 %d 块 / 上游已有 %d 块）\n",
+		data.Repository, data.Tag, data.Destination, data.Digest, data.LayersPushed, data.LayersSkipped)
+	return ExitOk
+}

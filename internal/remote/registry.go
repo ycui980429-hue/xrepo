@@ -145,6 +145,8 @@ type Client struct {
 	http *http.Client
 	// token Bearer 令牌（匿名或凭证换取）。
 	token string
+	// pushScope 鉴权 scope 是否含 push（推送到外部仓库时为 true）。
+	pushScope bool
 	// activeSource 当前端点的来源描述（进度提示用）。
 	activeSource string
 }
@@ -237,6 +239,17 @@ func (c *Client) baseURL() string {
 // 逐个候选端点尝试完整握手（ping + 换令牌），首个成功的端点被
 // 固定为后续请求的通道。全部失败时返回最后一个错误。
 func (c *Client) Authenticate(ctx context.Context, username, password string) error {
+	return c.authenticateScoped(ctx, username, password, false)
+}
+
+// AuthenticatePush 以推送 scope 完成鉴权（scope 含 :push）。
+func (c *Client) AuthenticatePush(ctx context.Context, username, password string) error {
+	return c.authenticateScoped(ctx, username, password, true)
+}
+
+// authenticateScoped 多源探测鉴权；pushScope 决定 scope 后缀。
+func (c *Client) authenticateScoped(ctx context.Context, username, password string, pushScope bool) error {
+	c.pushScope = pushScope
 	var lastErr error
 	for i, base := range c.candidates {
 		err := c.authenticateAt(ctx, base, username, password)
@@ -317,6 +330,9 @@ func (c *Client) authenticateAt(ctx context.Context, base, username, password st
 	scope := params["scope"]
 	if scope == "" {
 		scope = "repository:" + c.ref.Path + ":pull"
+	}
+	if c.pushScope {
+		scope = "repository:" + c.ref.Path + ":push,pull"
 	}
 
 	tokenURL, err := url.Parse(realm)
