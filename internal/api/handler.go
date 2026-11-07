@@ -86,6 +86,7 @@ func (h *Handler) Register(group *gin.RouterGroup) {
 		authed.POST("/images/import/async", h.ImportImageAsync)
 		authed.POST("/images/remote-pull", h.RemotePullImage)
 		authed.POST("/images/remote-push", h.RemotePushImage)
+		authed.POST("/images/build", h.BuildImage)
 		authed.GET("/images/import/tasks", h.ListImportTasks)
 		authed.GET("/images/import/tasks/:id", h.GetImportTask)
 		authed.GET("/images/export", h.ExportImage)

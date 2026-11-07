@@ -57,4 +57,10 @@ type ImageResolver interface {
 	OpenLayer(ctx context.Context, digest string) (io.ReadCloser, error)
 	// HasImage 判断镜像是否已存在于本地。
 	HasImage(ctx context.Context, reference string) bool
+	// PutBlobFromReader 存储数据块并返回摘要（构建提交层/配置用）。
+	PutBlobFromReader(ctx context.Context, reader io.Reader, mediaType string) (string, error)
+	// PutManifestForBuild 构建产物入库（仓库/标签/内容）。
+	PutManifestForBuild(ctx context.Context, repository, tag string, content []byte) error
+	// OpenConfigBlob 打开镜像配置 blob（构建继承基础镜像配置）。
+	OpenConfigBlob(ctx context.Context, digest string) (io.ReadCloser, error)
 }

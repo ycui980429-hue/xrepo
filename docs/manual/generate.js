@@ -445,7 +445,7 @@ bodyChildren.push(tableCaption("表 4-2 镜像流转命令"));
 bodyChildren.push(bizTable(["命令", "说明", "示例"], [16, 34, 50], [
   ["import", "导入镜像归档", "xrepo import -f nginx.tar -r library/nginx -t 1.25"],
   ["export", "导出镜像为归档", "xrepo export library/nginx:1.25 -f nginx.tar --format docker-archive"],
-  ["push", "推送本地归档到仓库", "xrepo push -f image.tar -r library/nginx -t 1.25"],
+  ["push", "推送镜像：-f 归档入本仓库；双参数推送到外部 Registry", "xrepo push library/myapp:1.0 ghcr.io/org/app:v1"],
   ["pull", "拉取镜像（外部入库 / 带 -f 导出）", "xrepo pull nginx:1.25 ；xrepo pull library/nginx:1.25 -f out.tar"],
 ]));
 bodyChildren.push(...code([
@@ -458,7 +458,28 @@ bodyChildren.push(...code([
   "# 导出为 docker load 兼容格式，供离线机器使用",
   "xrepo export library/nginx:1.25 -f nginx-out.tar --format docker-archive",
 ]));
-bodyChildren.push(h2("4.3 查看与搜索"));
+bodyChildren.push(h2("4.3 构建镜像（build）"));
+bodyChildren.push(body("按 Dockerfile 构建镜像，对标 docker build。首批支持 FROM、COPY、ADD、ENV、WORKDIR、CMD、ENTRYPOINT、USER、LABEL、EXPOSE、ARG；RUN 指令在下个版本提供（当前提示不支持，不会静默跳过）。构建产物与拉取的镜像共享同一套内容寻址存储，可直接导出为 docker load 兼容格式或推送到外部 Registry。"));
+bodyChildren.push(tableCaption("表 4-4 build 命令参数"));
+bodyChildren.push(bizTable(["参数", "说明", "示例"], [18, 44, 38], [
+  ["-t / --tag", "目标镜像标签，必填", "myapp:1.0"],
+  ["-f", "Dockerfile 路径（默认取上下文内 Dockerfile）", "-f docker/Prod.Dockerfile"],
+  ["上下文目录", "位置参数，默认当前目录（COPY 的相对根）", "xrepo build -t myapp:1.0 ."],
+]));
+bodyChildren.push(...code([
+  "# 上下文里有 Dockerfile 时一条命令完成",
+  "xrepo build -t myapp:1.0 .",
+  "",
+  "# 构建静态站点镜像并推送到私有 Registry",
+  "xrepo build -t myapp:1.0 .",
+  "xrepo push library/myapp:1.0 registry.internal:5000/myapp:1.0 \\",
+  "  --remote-username admin --remote-password ***",
+  "",
+  "# 导出给离线机器 docker load",
+  "xrepo export library/myapp:1.0 -f myapp.tar --format docker-archive",
+]));
+bodyChildren.push(callout("构建范围", "build 需要 runtime.driver 为 native（Linux）。Dockerfile 中超出支持范围的指令会明确报错，不会静默忽略——避免产物与预期不符。"));
+bodyChildren.push(h2("4.4 查看与搜索"));
 bodyChildren.push(tableCaption("表 4-3 镜像查询命令"));
 bodyChildren.push(bizTable(["命令", "说明", "示例"], [16, 34, 50], [
   ["ls", "列出仓库或某仓库的标签", "xrepo ls ；xrepo ls library/nginx"],
@@ -466,7 +487,7 @@ bodyChildren.push(bizTable(["命令", "说明", "示例"], [16, 34, 50], [
   ["search", "在仓库中搜索镜像（对标 docker search）", "xrepo search nginx"],
   ["inspect", "查看仓库或镜像详情", "xrepo inspect library/nginx"],
 ]));
-bodyChildren.push(h2("4.4 标签与删除"));
+bodyChildren.push(h2("4.5 标签与删除"));
 bodyChildren.push(...code([
   "# 为镜像添加新标签（对标 docker tag），支持跨仓库",
   "xrepo tag library/nginx:1.25 library/nginx:latest",
@@ -721,6 +742,8 @@ bodyChildren.push(bizTable(["命令", "用途"], [36, 64], [
   ["xrepo images", "跨仓库列出全部镜像"],
   ["xrepo search", "搜索镜像"],
   ["xrepo inspect", "查看仓库或镜像详情"],
+  ["xrepo build", "按 Dockerfile 构建镜像（FROM/COPY/ENV/CMD 等子集）"],
+  ["xrepo push", "推送：-f 入本仓库 / 双参数推送到外部 Registry"],
   ["xrepo tag", "为镜像添加标签"],
   ["xrepo rmi", "删除镜像标签"],
   ["xrepo rm", "删除仓库或标签"],
@@ -773,6 +796,7 @@ bodyChildren.push(numbered("maint-steps", "在 Word 或 WPS 中打开核对目�
 bodyChildren.push(h2("14.3 版本记录"));
 bodyChildren.push(tableCaption("表 14-2 版本记录"));
 bodyChildren.push(bizTable(["日期", "文档版本", "xrepo 版本", "变更摘要"], [16, 14, 16, 54], [
+  ["2026-11-08", "V1.4", "1.0.0", "M3 镜像生态完成：新增 build 命令（Dockerfile 子集：FROM/COPY/ADD/ENV/WORKDIR/CMD/ENTRYPOINT/USER/LABEL/EXPOSE/ARG，产物共享内容寻址存储）、push 支持推送到外部 Registry（v2 上传会话 + push scope 鉴权）；信创打包产出 deb/rpm（amd64/arm64），loong64 待 sqlite 升级"],
   ["2026-11-07", "V1.3", "1.0.0", "M2 网络与资源（第一批）：-v 卷挂载（VM 内绑定挂载，卷源目录自动创建）、-p 端口发布（宿主→vsock 复用通道→容器，VM 内 host 网络模式）、load/save 命令别名与 -i 短参数、start/stop 幂等；实验项：宿主访问容器端口的复用通道最后一环（guest 侧 Accept 唤醒）待续"],
   ["2026-11-07", "V1.2", "1.0.0", "镜像拉取升级为多源容错（官方直连 + 内置公共镜像源自动切换，--mirror 可钉死私有代理）；容器运行全面打通：macOS 服务端启用内嵌虚拟机驱动（xrepo serve 直接部署容器）、镜像经虚拟机直连通道流入虚拟机、run 命令支持 Docker 风格尾部命令（run 镜像 -- 命令 参数）、start/stop 幂等语义对标 Docker"],
   ["2026-11-07", "V1.1", "1.0.0", "pull 命令升级为双语义：新增从 Docker Hub 及任意 OCI 兼容仓库直接拉取入库（--mirror 指定镜像源、--platform 选平台、--remote-username/--remote-password 私仓凭证），带 -f 保留原导出行为；新增服务端接口 /api/v1/images/remote-pull 与内部包 internal/remote（Registry V2 客户端）"],

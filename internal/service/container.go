@@ -18,6 +18,7 @@ import (
 	"github.com/xrepo/xrepo/internal/model"
 	"github.com/xrepo/xrepo/internal/pkg/logx"
 	"github.com/xrepo/xrepo/internal/runtime"
+	"github.com/xrepo/xrepo/internal/runtime/native"
 	"github.com/xrepo/xrepo/internal/store"
 )
 
@@ -44,6 +45,8 @@ type Container struct {
 	Remote *RemotePullService
 	// RemotePush 远程推送服务（推送到外部 Registry）。
 	RemotePush *RemotePushService
+	// Build 镜像构建服务（Dockerfile 子集），driver 非 native 时为 nil。
+	Build *BuildService
 	// Export 导出服务。
 	Export *ExportService
 	// Gc 垃圾回收服务。
@@ -128,6 +131,11 @@ func NewContainer(ctx context.Context, cfg *config.Config) (*Container, error) {
 	container.runtime = driver
 	container.Container = NewContainerService(cfg, driver, st,
 		container.Repository, container.Image, container.Audit)
+
+	// 构建服务：native 驱动下直接复用同一引擎（共享层存储）。
+	if nativeDriver, ok := driver.(*native.Driver); ok {
+		container.Build = NewBuildService(nativeDriver.Engine(), container.Audit)
+	}
 
 	if err := container.bootstrap(ctx); err != nil {
 		_ = st.Close()

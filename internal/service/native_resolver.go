@@ -184,6 +184,32 @@ func (r *imageResolver) HasImage(ctx context.Context, reference string) bool {
 	return err == nil
 }
 
+// PutBlobFromReader 存储数据块（构建提交层与配置用）。
+func (r *imageResolver) PutBlobFromReader(ctx context.Context, reader io.Reader, mediaType string) (string, error) {
+	digest, _, err := r.images.PutBlob(ctx, reader, "", mediaType)
+	if err != nil {
+		return "", err
+	}
+	return digest, nil
+}
+
+// PutManifestForBuild 构建产物入库（建立仓库与标签）。
+func (r *imageResolver) PutManifestForBuild(ctx context.Context, repository, tag string, content []byte) error {
+	_, err := r.images.PutManifest(ctx, PutManifestRequest{
+		Repository: repository,
+		Reference:  tag,
+		MediaType:  oci.MediaTypeOCIManifest,
+		Content:    content,
+		Operator:   "build",
+	})
+	return err
+}
+
+// OpenConfigBlob 打开镜像配置 blob（构建继承基础镜像配置）。
+func (r *imageResolver) OpenConfigBlob(ctx context.Context, digest string) (io.ReadCloser, error) {
+	return r.images.OpenBlob(digest)
+}
+
 // readBlob 读取小文件内容（配置 JSON、子 manifest）。
 func (r *imageResolver) readBlob(ctx context.Context, digest string) ([]byte, error) {
 	reader, err := r.images.OpenBlob(digest)
