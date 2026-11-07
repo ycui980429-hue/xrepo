@@ -3,11 +3,13 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -192,6 +194,13 @@ func (c *apiClient) ensureToken(store *credentialStore, server string) error {
 	}
 	result, err := c.login(credential.Username, credential.Password)
 	if err != nil {
+		// 连接被拒/不可达与凭证失效是两类问题：前者该去启动服务，
+		// 后者才需要重新登录。混在一个提示里会误导排障方向。
+		if errors.Is(err, syscall.ECONNREFUSED) || errors.Is(err, syscall.EHOSTUNREACH) {
+			return fmt.Errorf(
+				"服务端 %s 不可达：服务未启动或地址不对。启动桌面软件或执行 xrepo serve；"+
+					"若服务在别处，用 xrepo login --server <地址> 切换", server)
+		}
 		return fmt.Errorf("自动登录失败（凭证可能已失效）：%w", err)
 	}
 	c.token = result.Token

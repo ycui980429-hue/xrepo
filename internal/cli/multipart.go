@@ -98,7 +98,14 @@ type credentialsFile struct {
 }
 
 // defaultCredentialPath 返回默认凭证文件路径。
+//
+// 环境变量 XREPO_CLIENT_CONFIG 可整路径覆盖：自动化测试用它把
+// 凭证隔离到临时目录，避免测试登录覆盖人工使用的凭证文件
+// （此前测试凭证写入真实配置，服务一停用户命令全部失联）。
 func defaultCredentialPath() string {
+	if custom := strings.TrimSpace(os.Getenv("XREPO_CLIENT_CONFIG")); custom != "" {
+		return custom
+	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		home = "."
