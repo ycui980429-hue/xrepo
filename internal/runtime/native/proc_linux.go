@@ -27,11 +27,16 @@ func terminateProcess(pid int) error {
 	if pid <= 0 {
 		return nil
 	}
-	if err := syscall.Kill(pid, syscall.SIGKILL); err != nil {
-		if err == syscall.ESRCH {
-			return nil // 进程已退出
+	// 杀整个进程组：容器 init 用 Setpgid 自成组长，其子进程
+	// （如 sh 派生的 nc/nginx）与 init 同组。只杀 init 会把
+	// 子进程变成孤儿——实测孤儿 nc 长期霸占端口，后续容器
+	// 绑定失败。组内 SIGKILL 连子进程一起清干净。
+	if err := syscall.Kill(-pid, syscall.SIGKILL); err != nil {
+		// 组不存在（如 init 未 Setpgid 的场景）时退回单进程。
+		if err := syscall.Kill(pid, syscall.SIGKILL); err != nil && err != syscall.ESRCH {
+			return err
 		}
-		return err
+		return nil
 	}
 	return nil
 }

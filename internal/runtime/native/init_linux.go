@@ -72,6 +72,13 @@ func RunInitStage(args []string) error {
 	}
 	trace("绑定挂载 rootfs 完成")
 
+	// 3.5 应用卷挂载：宿主（VM）目录绑定进容器根文件系统。
+	// 必须在 pivot_root 之前——挂到 rootfs 挂载子树上的绑定挂载
+	// 会随 pivot 进入新根；只读卷通过重挂载收紧。
+	if err := applyMounts(rootfs, params["mounts"]); err != nil {
+		return err
+	}
+
 	// 4. pivot_root：把进程根目录切换到容器 rootfs。
 	//    旧根挂到 rootfs/.pivot_old，切换后再卸载，彻底脱离宿主机文件系统。
 	pivotDir := filepath.Join(rootfs, ".pivot_old")
@@ -326,4 +333,43 @@ func chrootInto(rootfs string) error {
 		return fmt.Errorf("chroot 失败（需要 CAP_SYS_ADMIN）: %w", err)
 	}
 	return os.Chdir("/")
+}
+
+// applyMounts 把宿主（VM）目录绑定挂载进容器根文件系统。
+//
+// mounts 格式：source:target:mode;source:target:mode（mode 为 ro/rw）。
+// 前置条件：rootfs 已完成绑定挂载（第 3 步），本函数的挂载都落在
+// rootfs 挂载子树上，pivot_root 后随新根一起生效。
+func applyMounts(rootfs, mountsParam string) error {
+	if mountsParam == "" {
+		return nil
+	}
+	for _, part := range strings.Split(mountsParam, ";") {
+		fields := strings.Split(part, ":")
+		if len(fields) < 2 {
+			continue
+		}
+		source, target := fields[0], fields[1]
+		readOnly := len(fields) >= 3 && fields[2] == "ro"
+
+		// 源目录缺则自动创建：与 docker -v 的宿主目录语义一致
+		//（VM 场景的「宿主」是虚拟机文件系统，用户无法预先 mkdir）。
+		if err := os.MkdirAll(source, 0o755); err != nil {
+			return fmt.Errorf("创建卷源目录失败 %s: %w", source, err)
+		}
+		// 挂载点：镜像内可能已存在（如 nginx 的 html 目录），缺则创建。
+		if err := os.MkdirAll(filepath.Join(rootfs, target), 0o755); err != nil {
+			return fmt.Errorf("创建挂载点失败 %s: %w", target, err)
+		}
+		if err := syscall.Mount(source, filepath.Join(rootfs, target),
+			"bind", syscall.MS_BIND|syscall.MS_REC, ""); err != nil {
+			return fmt.Errorf("绑定挂载 %s → %s 失败: %w", source, target, err)
+		}
+		if readOnly {
+			// 只读卷：bind 后重挂收紧为只读（一步 MS_BIND|MS_RDONLY 不生效）。
+			_ = syscall.Mount("", filepath.Join(rootfs, target), "",
+				syscall.MS_BIND|syscall.MS_RDONLY|syscall.MS_REC|syscall.MS_REMOUNT, "")
+		}
+	}
+	return nil
 }

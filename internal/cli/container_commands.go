@@ -147,8 +147,10 @@ func (a *App) containerRun(args []string) int {
 	flags := a.newFlagSet("container run", "部署并启动容器")
 	name := flags.String("name", "", "容器名，留空自动生成")
 	ports := newStringList(flags, "port", "端口映射，格式 宿主机端口:容器端口，可重复，如 8080:80")
+	flags.Var(ports, "p", "--port 的短参数（docker 语法）")
 	envs := newStringList(flags, "env", "环境变量，格式 KEY=VALUE，可重复")
 	volumes := newStringList(flags, "volume", "目录挂载，格式 宿主机路径:容器路径[:ro]，可重复")
+	flags.Var(volumes, "v", "--volume 的短参数（docker 语法）")
 	cpu := flags.Float64("cpu", 0, "CPU 上限（核数），如 1.5")
 	memory := flags.Int64("memory", 0, "内存上限（MB）")
 	disk := flags.Int64("disk", 0, "容器可写层上限（MB）")
@@ -170,6 +172,7 @@ func (a *App) containerRun(args []string) int {
 		return code
 	}
 
+	commandArgs := []string{}
 	image := ""
 	if flags.NArg() > 0 {
 		image = flags.Arg(0)
@@ -179,11 +182,15 @@ func (a *App) containerRun(args []string) int {
 		return ExitUsage
 	}
 
-	// Docker 风格尾部命令：镜像名之后的位置参数即启动命令
-	// （xrepo run alpine -- echo hi），与 docker run 完全一致；
-	// 与 --cmd 同时给时尾部写法优先。
-	if flags.NArg() > 1 {
-		*command = strings.Join(flags.Args()[1:], " ")
+	// Docker 风格尾部命令：镜像名之后的位置参数即启动命令 argv
+	// （xrepo run alpine -- sh -c "echo hi > /f"）——引号内的空格与
+	// 分号属于同一个 argv 元素，必须原样保留。此前 join 成字符串
+	// 再按空格拆回，shell 语法全部被拆坏。--cmd 仍接受空格分隔写法。
+	trailingArgs := flags.Args()[1:]
+	if len(trailingArgs) > 0 {
+		commandArgs = trailingArgs
+	} else if *command != "" {
+		commandArgs = strings.Fields(*command)
 	}
 
 	// 解析端口映射。
@@ -223,8 +230,8 @@ func (a *App) containerRun(args []string) int {
 	if *name != "" {
 		payload["name"] = *name
 	}
-	if *command != "" {
-		payload["command"] = strings.Fields(*command)
+	if len(commandArgs) > 0 {
+		payload["command"] = commandArgs
 	}
 
 	client, err := a.clientFor(globalOptions{

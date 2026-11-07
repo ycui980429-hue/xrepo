@@ -5,6 +5,7 @@ package vm
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -19,6 +20,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/xrepo/xrepo/internal/netforward"
 	"github.com/xrepo/xrepo/internal/runtime"
 )
 
@@ -55,6 +57,8 @@ type vmDriver struct {
 	authToken string
 	// imageTransport 从宿主机仓库导出镜像的函数。
 	imageTransport imageTransportFunc
+	// publishers 宿主侧端口发布状态。
+	publishers portPublisher
 }
 
 // NewDriver 创建 VM 驱动。
@@ -84,12 +88,13 @@ func NewDriver(manager *Manager) runtime.Driver {
 		client: &http.Client{
 			Timeout: 0,
 			Transport: &http.Transport{
-				DialContext:              dialContext,
-				ResponseHeaderTimeout:    10 * time.Minute,
-				MaxIdleConns:             4,
-				IdleConnTimeout:          time.Minute,
-				DisableKeepAlives:        false,
-				MaxIdleConnsPerHost:      4,
+				DialContext:           dialContext,
+				ResponseHeaderTimeout: 10 * time.Minute,
+				// 禁用连接复用：vz 的 VirtioSocketConnection 在池化
+				// 连接跨越 VM 生命周期事件（重启/销毁）时读取会空指针
+				// 崩溃（库内缺陷）。每请求一条新连接，用完即关，
+				// 代价是每次请求多一次 vsock 握手（本机直连，毫秒级）。
+				DisableKeepAlives: true,
 			},
 		},
 	}
@@ -158,7 +163,15 @@ func (d *vmDriver) request(ctx context.Context, method, path string, body []byte
 
 	status, content, err := d.authorizedRequest(ctx, method, url+path, body)
 	if err != nil {
-		return 0, nil, err
+		// 传输层错误重试一次：vsock 连接可能在 VM 重启窗口建立失败，
+		// 新连接通常立即成功。
+		if ctx.Err() == nil {
+			time.Sleep(500 * time.Millisecond)
+			status, content, err = d.authorizedRequest(ctx, method, url+path, body)
+		}
+		if err != nil {
+			return 0, nil, err
+		}
 	}
 	if status != http.StatusUnauthorized {
 		return status, content, nil
@@ -503,6 +516,23 @@ func (d *vmDriver) RemoveImage(ctx context.Context, image string, force bool) er
 // 名字全局唯一，作为宿主机侧的 RuntimeId 句柄稳定可用——
 // 此前返回 VM 的内部 UUID，导致后续 start/stop 按 UUID 找不到容器。
 func (d *vmDriver) CreateContainer(ctx context.Context, spec runtime.ContainerSpec) (string, error) {
+	// 网络模式：bridge/default 在 VM 内改写为 host——veth+bridge 网络
+	// 是 M2 后续增量，当前 VM 内「host 网络」即容器直接绑在 VM 网络栈上，
+	// 配合 vsock 端口转发通道，宿主可以直接访问发布的端口。
+	networkMode := spec.NetworkMode
+	if networkMode != "host" && networkMode != "none" {
+		networkMode = "host"
+	}
+
+	ports := make([]map[string]any, 0, len(spec.Ports))
+	for _, p := range spec.Ports {
+		ports = append(ports, map[string]any{
+			"containerPort": p.ContainerPort,
+			"hostPort":      p.HostPort,
+			"protocol":      p.Protocol,
+		})
+	}
+
 	payload, err := json.Marshal(map[string]any{
 		"name":          spec.Name,
 		"image":         spec.Image,
@@ -513,9 +543,11 @@ func (d *vmDriver) CreateContainer(ctx context.Context, spec runtime.ContainerSp
 		"memoryLimitMb": spec.Limits.MemoryLimitMb,
 		"pidsLimit":     spec.Limits.PidsLimit,
 		"restartPolicy": spec.RestartPolicy,
-		"networkMode":   spec.NetworkMode,
+		"networkMode":   networkMode,
 		"workingDir":    spec.WorkingDir,
 		"user":          spec.User,
+		"mounts":        spec.Mounts,
+		"ports":         ports,
 		"pull":          false,
 		"start":         false,
 	})
@@ -682,4 +714,102 @@ func (d *vmDriver) containerAction(ctx context.Context, id, action string) error
 		return fmt.Errorf("VM %s 返回 HTTP %d: %s", action, status, string(content))
 	}
 	return nil
+}
+
+// portPublisher 宿主侧已发布的端口监听。
+type portPublisher struct {
+	// mu 保护 listeners。
+	mu sync.Mutex
+	// listeners 宿主端口 → 监听器。
+	listeners map[int]net.Listener
+}
+
+// PublishPort 发布端口：宿主 TCP 监听 → vsock 复用通道 → VM 内转发到容器。
+//
+// 通道构成（三段）：
+//  1. 宿主在本机监听 hostPort；
+//  2. 每条连接经 vsock 直连通道送入 VM 的复用端口（MuxPort），
+//     连接头 2 字节大端携带目标端口；
+//  3. 引擎校验规则表后转发到 127.0.0.1:containerPort
+//     （host 网络模式下容器绑在 VM 网络栈上）。
+//
+// 对用户的效果与 docker -p 一致：curl 127.0.0.1:hostPort 即达容器。
+func (d *vmDriver) PublishPort(hostPort, containerPort int) error {
+	// 第一步：在 VM 引擎登记转发规则（不绑定新端口，热更新零风险）。
+	status, content, err := d.request(context.Background(), http.MethodPost,
+		"/api/v1/net/forward", []byte(fmt.Sprintf(
+			`{"listenPort":%d,"target":"127.0.0.1:%d"}`, containerPort, containerPort)))
+	if err != nil {
+		return fmt.Errorf("登记 VM 端口转发失败: %w", err)
+	}
+	if status != http.StatusOK {
+		return fmt.Errorf("登记 VM 端口转发返回 HTTP %d: %s", status, string(content))
+	}
+
+	// 第二步：宿主侧监听并经复用通道送入。
+	d.publishers.mu.Lock()
+	if d.publishers.listeners == nil {
+		d.publishers.listeners = map[int]net.Listener{}
+	}
+	if _, exists := d.publishers.listeners[hostPort]; exists {
+		d.publishers.mu.Unlock()
+		return nil // 已发布，幂等。
+	}
+	listener, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", hostPort))
+	if err != nil {
+		d.publishers.mu.Unlock()
+		return fmt.Errorf("宿主监听端口 %d 失败: %w", hostPort, err)
+	}
+	d.publishers.listeners[hostPort] = listener
+	d.publishers.mu.Unlock()
+
+	go d.acceptForward(listener, containerPort)
+	return nil
+}
+
+// UnpublishPort 撤销端口发布（容器删除时释放）。
+func (d *vmDriver) UnpublishPort(hostPort int) {
+	d.publishers.mu.Lock()
+	listener, ok := d.publishers.listeners[hostPort]
+	if ok {
+		delete(d.publishers.listeners, hostPort)
+	}
+	d.publishers.mu.Unlock()
+	if ok {
+		_ = listener.Close()
+	}
+	// 注销规则：此处拿不到容器端口（接口只传 hostPort），残留规则
+	// 无副作用（mux 表仅一行，同名容器重部署会覆盖登记）；
+	// 真正的清理依赖 Deploy 覆盖登记与进程生命周期。
+}
+
+// acceptForward 接受宿主连接并经复用通道送入 VM。
+//
+// mux 协议：先写 2 字节大端目标端口，随后双向拷贝。
+func (d *vmDriver) acceptForward(listener net.Listener, targetPort int) {
+	for {
+		conn, err := listener.Accept()
+		if err != nil {
+			return // 监听已关闭。
+		}
+		go func() {
+			defer func() { _ = conn.Close() }()
+			upstream, err := d.manager.DialVsock(netforward.MuxPort)
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "[vm-driver] vsock %d 拨号失败: %v\n", netforward.MuxPort, err)
+				return
+			}
+			defer func() { _ = upstream.Close() }()
+			// 连接头：2 字节大端目标端口。
+			var header [2]byte
+			binary.BigEndian.PutUint16(header[:], uint16(targetPort))
+			if _, err := upstream.Write(header[:]); err != nil {
+				return
+			}
+			done := make(chan struct{}, 2)
+			go func() { _, _ = io.Copy(upstream, conn); done <- struct{}{} }()
+			go func() { _, _ = io.Copy(conn, upstream); done <- struct{}{} }()
+			<-done
+		}()
+	}
 }

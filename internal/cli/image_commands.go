@@ -42,6 +42,7 @@ type importResult struct {
 func (a *App) runImport(args []string) int {
 	flags := a.newFlagSet("import", "导入 docker save / OCI layout 归档")
 	filePath := flags.String("file", "", "归档文件路径（.tar / .tar.gz），必填")
+	flags.StringVar(filePath, "i", *filePath, "--file 的短参数（docker load 语法）")
 	flags.StringVar(filePath, "f", *filePath, "--file 的短参数")
 
 	repository := flags.String("repo", "", "目标仓库名，如 library/nginx（覆盖归档内名称）")
@@ -155,6 +156,7 @@ func (a *App) runExport(args []string) int {
 	flags := a.newFlagSet("export", "导出镜像为归档文件")
 	imageRef := flags.String("image", "", "镜像引用，如 library/nginx:1.25")
 	filePath := flags.String("file", "", "输出文件路径；留空则由服务端保存在归档目录")
+	flags.StringVar(filePath, "o", *filePath, "--file 的短参数（docker save 语法）")
 	flags.StringVar(filePath, "f", *filePath, "--file 的短参数")
 
 	format := flags.String("format", "docker-archive", "导出格式：docker-archive / oci-layout / xrepo-archive")

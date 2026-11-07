@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"runtime"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -80,6 +81,14 @@ func (m *Manager) Start(ctx context.Context) error {
 		return nil
 	}
 
+	// 0. 虚拟化权限预检：VZ 要求进程持有
+	// com.apple.security.virtualization entitlement，缺失时报的
+	// 「Invalid virtual machine configuration」天书难以定位——
+	// 这里提前用 codesign 检测并给出可操作的修复指引。
+	if err := checkVirtualizationEntitlement(); err != nil {
+		return err
+	}
+
 	// 1. 资产准备。
 	assetsDir := AssetsDir(m.dataDir)
 	kernelPath := filepath.Join(assetsDir, KernelAsset)
@@ -91,7 +100,7 @@ func (m *Manager) Start(ctx context.Context) error {
 		}
 	}
 
-	// 2. 引导配置：内核 + initramfs + 内核命令行。
+// 2. 引导配置：内核 + initramfs + 内核命令行。
 	//
 	// 命令行注入宿主机地址与 VM 内引擎端口：
 	// init 脚本解析 /proc/cmdline 后用于拉取镜像与通告就绪。
@@ -463,3 +472,26 @@ func (m *Manager) Stop(ctx context.Context) error {
 
 // 确保导入仍被使用（initramfs 构建需要）。
 var _ = exec.Command
+
+// checkVirtualizationEntitlement 预检进程是否持有虚拟化权限。
+//
+// 实现说明：codesign -d 输出中包含 entitlement 键名即视为持有
+// （值恒为 true，无需解析结构）。非 darwin 或 codesign 不可用时
+// 跳过（交由框架报错兜底）。
+func checkVirtualizationEntitlement() error {
+	if runtime.GOOS != "darwin" {
+		return nil
+	}
+	execPath, err := os.Executable()
+	if err != nil {
+		return nil
+	}
+	out, err := exec.Command("codesign", "-d", "--entitlements", "-", execPath).CombinedOutput()
+	if err == nil && strings.Contains(string(out), "com.apple.security.virtualization") {
+		return nil
+	}
+	return fmt.Errorf(
+		"当前二进制缺少虚拟化权限（com.apple.security.virtualization），无法启动 VM。\n" +
+			"修复：codesign --force --sign - --entitlements scripts/xrepo.entitlements <本二进制路径>\n" +
+			"（scripts/build.sh 构建 darwin 产物时已自动处理；手工 go build 后需手动执行一次）")
+}

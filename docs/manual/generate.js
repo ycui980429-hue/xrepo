@@ -713,8 +713,8 @@ bodyChildren.push(bizTable(["命令", "用途"], [36, 64], [
 ]));
 bodyChildren.push(tableCaption("表 13-2 镜像操作"));
 bodyChildren.push(bizTable(["命令", "用途"], [36, 64], [
-  ["xrepo import", "导入镜像归档（docker save / OCI Layout）"],
-  ["xrepo export", "导出镜像归档"],
+  ["xrepo import（load）", "导入镜像归档（docker save / OCI Layout），load -i 为 docker 语法别名"],
+  ["xrepo export（save）", "导出镜像归档，save 为 docker 语法别名"],
   ["xrepo push", "推送本地归档到仓库"],
   ["xrepo pull", "拉取镜像：无 -f 从 Docker Hub 等外部仓库入库；带 -f 从 xrepo 导出归档"],
   ["xrepo ls", "列出仓库 / 标签"],
@@ -727,7 +727,7 @@ bodyChildren.push(bizTable(["命令", "用途"], [36, 64], [
 ]));
 bodyChildren.push(tableCaption("表 13-3 容器操作"));
 bodyChildren.push(bizTable(["命令", "用途"], [36, 64], [
-  ["xrepo container run（run）", "部署并启动容器"],
+  ["xrepo container run（run）", "部署并启动容器；支持 docker 风格尾部命令（run 镜像 -- 命令 参数）与 -p/-v 短参数"],
   ["xrepo container ls（ps）", "查看容器列表"],
   ["xrepo container inspect", "查看容器详情"],
   ["xrepo container logs（logs）", "查看容器日志"],
@@ -773,6 +773,7 @@ bodyChildren.push(numbered("maint-steps", "在 Word 或 WPS 中打开核对目�
 bodyChildren.push(h2("14.3 版本记录"));
 bodyChildren.push(tableCaption("表 14-2 版本记录"));
 bodyChildren.push(bizTable(["日期", "文档版本", "xrepo 版本", "变更摘要"], [16, 14, 16, 54], [
+  ["2026-11-07", "V1.3", "1.0.0", "M2 网络与资源（第一批）：-v 卷挂载（VM 内绑定挂载，卷源目录自动创建）、-p 端口发布（宿主→vsock 复用通道→容器，VM 内 host 网络模式）、load/save 命令别名与 -i 短参数、start/stop 幂等；实验项：宿主访问容器端口的复用通道最后一环（guest 侧 Accept 唤醒）待续"],
   ["2026-11-07", "V1.2", "1.0.0", "镜像拉取升级为多源容错（官方直连 + 内置公共镜像源自动切换，--mirror 可钉死私有代理）；容器运行全面打通：macOS 服务端启用内嵌虚拟机驱动（xrepo serve 直接部署容器）、镜像经虚拟机直连通道流入虚拟机、run 命令支持 Docker 风格尾部命令（run 镜像 -- 命令 参数）、start/stop 幂等语义对标 Docker"],
   ["2026-11-07", "V1.1", "1.0.0", "pull 命令升级为双语义：新增从 Docker Hub 及任意 OCI 兼容仓库直接拉取入库（--mirror 指定镜像源、--platform 选平台、--remote-username/--remote-password 私仓凭证），带 -f 保留原导出行为；新增服务端接口 /api/v1/images/remote-pull 与内部包 internal/remote（Registry V2 客户端）"],
   ["2026-11-07", "V1.0", "1.0.0", "初版发布：覆盖安装部署、客户端配置、镜像操作、容器操作、系统运维、官方镜像仓库、运行时与资源限制、macOS 桌面版与内嵌虚拟机，共 7 组 40 余条命令（含 Docker 对标命令 images、search、tag、rmi、exec、system df 等）"],

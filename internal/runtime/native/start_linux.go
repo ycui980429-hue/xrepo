@@ -77,17 +77,22 @@ func (e *Engine) startContainer(ctx context.Context, state *containerState) erro
 	cmd.Env = state.info.Env
 
 	// 关键：SysProcAttr 配置 namespace 隔离。
+	// 网络模式：host 共享 VM 的网络栈（端口转发的前提——容器直接绑在
+	// VM 地址上）；其余模式创建独立 netns（当前仅回环，veth+bridge 在
+	// M2 后续增量，届时 host 模式仍是可选项）。
+	var cloneflags uintptr = syscall.CLONE_NEWNS |
+		// 新的 PID namespace：容器内 1 号进程看不到宿主机进程。
+		syscall.CLONE_NEWPID |
+		// 新的 UTS namespace：可独立设置 hostname。
+		syscall.CLONE_NEWUTS |
+		// 新的 IPC namespace：独立信号量与共享内存。
+		syscall.CLONE_NEWIPC
+	if spec.NetworkMode != "host" {
+		// 新的网络 namespace：独立网络栈。
+		cloneflags |= syscall.CLONE_NEWNET
+	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{
-		// 新的挂载 namespace：pivot_root 与挂载 /proc 只在容器内生效。
-		Cloneflags: syscall.CLONE_NEWNS |
-			// 新的 PID namespace：容器内 1 号进程看不到宿主机进程。
-			syscall.CLONE_NEWPID |
-			// 新的 UTS namespace：可独立设置 hostname。
-			syscall.CLONE_NEWUTS |
-			// 新的 IPC namespace：独立信号量与共享内存。
-			syscall.CLONE_NEWIPC |
-			// 新的网络 namespace：独立网络栈（后续可注入 veth）。
-			syscall.CLONE_NEWNET,
+		Cloneflags: cloneflags,
 		// 父进程在子进程 exec 后不要在父子间共享文件描述符。
 		Setpgid: true,
 	}
@@ -142,6 +147,18 @@ func containerInitArgs(state *containerState) []string {
 	}
 	if state.spec.User != "" {
 		args = append(args, "user="+state.spec.User)
+	}
+	// 卷挂载列表：source:target:mode，分号分隔（逗号留给数组编码）。
+	if len(state.spec.Mounts) > 0 {
+		parts := make([]string, 0, len(state.spec.Mounts))
+		for _, m := range state.spec.Mounts {
+			mode := "rw"
+			if m.ReadOnly {
+				mode = "ro"
+			}
+			parts = append(parts, m.Source+":"+m.Target+":"+mode)
+		}
+		args = append(args, "mounts="+strings.Join(parts, ";"))
 	}
 	return args
 }

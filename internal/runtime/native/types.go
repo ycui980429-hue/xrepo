@@ -28,6 +28,20 @@ type ContainerSpec struct {
 	Limits ResourceLimits
 	// Labels 容器标签。
 	Labels map[string]string
+	// NetworkMode 网络模式：host 共享 VM 网络栈；其他值创建独立 netns。
+	NetworkMode string
+	// Mounts 目录挂载（宿主路径:容器路径:只读）。
+	Mounts []MountSpec
+}
+
+// MountSpec 卷挂载。
+type MountSpec struct {
+	// Source 宿主（VM）侧路径。
+	Source string
+	// Target 容器内路径。
+	Target string
+	// ReadOnly 只读挂载。
+	ReadOnly bool
 }
 
 // ContainerInfo 容器信息。

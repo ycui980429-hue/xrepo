@@ -18,6 +18,7 @@ import (
 
 	"github.com/xrepo/xrepo/internal/api"
 	"github.com/xrepo/xrepo/internal/config"
+	"github.com/xrepo/xrepo/internal/netforward"
 	"github.com/xrepo/xrepo/internal/pkg/logx"
 	"github.com/xrepo/xrepo/internal/registry"
 	"github.com/xrepo/xrepo/internal/service"
@@ -259,6 +260,13 @@ func (s *Server) startVsockChannel() {
 		}
 	}()
 	logx.Info("vsock 通道已启用（宿主机直连，不经 IP）", "port", port)
+
+	// 容器端口转发复用通道（连接头带目标端口，规则热更新）。
+	if err := netforward.StartMux(); err != nil {
+		logx.Info("端口转发通道未启用", "原因", err.Error())
+		return
+	}
+	logx.Info("端口转发复用通道已启用", "port", netforward.MuxPort)
 }
 
 // Engine 返回 gin 引擎，供测试注入 httptest。

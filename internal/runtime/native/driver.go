@@ -141,7 +141,8 @@ func (d *Driver) CreateContainer(ctx context.Context, spec runtime.ContainerSpec
 		Env:        spec.Env,
 		WorkingDir: spec.WorkingDir,
 		User:       spec.User,
-		Labels:     spec.Labels,
+		Labels:      spec.Labels,
+		NetworkMode: spec.NetworkMode,
 		Limits: ResourceLimits{
 			CpuLimit:            spec.Limits.CpuLimit,
 			CpuShares:           spec.Limits.CpuShares,
@@ -149,6 +150,12 @@ func (d *Driver) CreateContainer(ctx context.Context, spec runtime.ContainerSpec
 			MemoryReservationMb: spec.Limits.MemoryReservationMb,
 			PidsLimit:           spec.Limits.PidsLimit,
 		},
+	}
+	// 卷挂载：运行时通用类型转引擎内部类型。
+	for _, m := range spec.Mounts {
+		nativeSpec.Mounts = append(nativeSpec.Mounts, MountSpec{
+			Source: m.Source, Target: m.Target, ReadOnly: m.ReadOnly,
+		})
 	}
 
 	// 磁盘限制：自研引擎暂不支持可写层配额，明确拒绝而非静默忽略。

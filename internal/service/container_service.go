@@ -1,6 +1,7 @@
 package service
 
 import (
+	"net"
 	"context"
 	"encoding/json"
 	"errors"
@@ -169,6 +170,20 @@ func (s *ContainerService) Deploy(ctx context.Context, req DeployRequest) (*Depl
 	if err != nil {
 		return nil, errs.Wrap(codes.DatabaseError, err)
 	}
+	if existing != nil && existing.State == runtime.StateExited {
+		// 已退出的同名记录直接让路（docker 需要先 rm，这里自动完成，
+		// 避免失败部署留下的僵尸记录把名字占死）。
+		_ = s.containers.Delete(ctx, existing.Id)
+		existing = nil
+	}
+	if existing != nil && existing.State != runtime.StateExited {
+		// 非退出状态的记录可能是陈旧的（部署中断、服务重启后 VM 重建）：
+		// 向运行时核实，容器确实不存在时删除残留记录。
+		if _, inspectErr := s.driver.InspectContainer(ctx, existing.RuntimeId); inspectErr != nil {
+			_ = s.containers.Delete(ctx, existing.Id)
+			existing = nil
+		}
+	}
 	if existing != nil && existing.State != runtime.StateExited && existing.State != "missing" {
 		return nil, errs.Newf(codes.Conflict, "容器名 %s 已被占用（当前状态 %s）", name, existing.Status)
 	}
@@ -290,6 +305,30 @@ func (s *ContainerService) Deploy(ctx context.Context, req DeployRequest) (*Depl
 	} else {
 		_ = s.containers.UpdateState(ctx, record.Id, runtime.StateRunning, "运行中")
 		result.State = runtime.StateRunning
+	}
+
+	// 发布端口：支持端口发布的运行时（VM 驱动）把宿主监听接到容器。
+	// 发布失败返回错误——端口冲突时用户需要明确知道，而不是
+	// 「部署成功但端口不通」。
+	if publisher, ok := s.driver.(interface {
+		PublishPort(hostPort, containerPort int) error
+	}); ok {
+		for _, p := range req.Ports {
+			hostPort := p.HostPort
+			if hostPort == 0 {
+				// 自动分配：临时绑定取可用端口（存在极小竞态窗口，可接受）。
+				if listener, listenErr := net.Listen("tcp", "127.0.0.1:0"); listenErr == nil {
+					hostPort = listener.Addr().(*net.TCPAddr).Port
+					_ = listener.Close()
+				}
+			}
+			if err := publisher.PublishPort(hostPort, p.ContainerPort); err != nil {
+				return nil, errs.Wrapf(codes.Conflict, err, "发布端口 %d:%d 失败", hostPort, p.ContainerPort)
+			}
+			result.Ports = append(result.Ports, runtime.PortBinding{
+				HostPort: hostPort, ContainerPort: p.ContainerPort, Protocol: p.Protocol,
+			})
+		}
 	}
 
 	s.recordAudit(ctx, req, "container.deploy", name, model.AuditSuccess,
@@ -594,6 +633,14 @@ func (s *ContainerService) Act(ctx context.Context, name string, action Containe
 		err = s.driver.UnpauseContainer(ctx, record.RuntimeId)
 	case ActionRemove:
 		err = s.driver.RemoveContainer(ctx, record.RuntimeId, true)
+		// 撤销端口发布（失败不阻塞删除：监听随进程退出自然释放）。
+		if publisher, ok := s.driver.(interface {
+			UnpublishPort(hostPort int)
+		}); ok {
+			for _, p := range decodePortsJson(record.PortsJson) {
+				publisher.UnpublishPort(p.HostPort)
+			}
+		}
 	default:
 		return nil, errs.Newf(codes.ParamInvalid, "不支持的操作: %s", action)
 	}
@@ -952,4 +999,16 @@ func (c *ContainerService) RegisterVMAgent(ip string, port, enginePid int) {
 // VMAgent 返回最新的 VM 引擎信息，不存在时返回 nil。
 func (c *ContainerService) VMAgent() *VMAgent {
 	return c.vmAgents.Latest()
+}
+
+// decodePortsJson 解析容器的端口映射 JSON（撤销发布用）。
+func decodePortsJson(raw string) []runtime.PortBinding {
+	if raw == "" {
+		return nil
+	}
+	var ports []runtime.PortBinding
+	if err := json.Unmarshal([]byte(raw), &ports); err != nil {
+		return nil
+	}
+	return ports
 }

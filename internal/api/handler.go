@@ -97,6 +97,10 @@ func (h *Handler) Register(group *gin.RouterGroup) {
 		// VM 引擎通告（macOS 内嵌虚拟机启动后回连）。
 		authed.POST("/vm/register", h.RegisterVM)
 
+		// 端口转发（VM 内引擎把 vsock 连接转发到容器端口）。
+		authed.POST("/net/forward", h.RegisterPortForward)
+		authed.DELETE("/net/forward/:port", h.UnregisterPortForward)
+
 		// 统计。
 		authed.GET("/dashboard/summary", h.DashboardSummary)
 

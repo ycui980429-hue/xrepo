@@ -150,6 +150,10 @@ func (a *App) Run(args []string) int {
 	switch command {
 	case "serve":
 		return a.runServe(rest)
+	case "load":
+		return a.runImport(rest)
+	case "save":
+		return a.runExport(rest)
 	case "import":
 		return a.runImport(rest)
 	case "export":
