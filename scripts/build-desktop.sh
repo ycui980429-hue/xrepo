@@ -191,7 +191,7 @@ buildDesktop() {
   case "$targetOs" in
     Darwin)
       # darwin/universal 同时产出 Intel 与 Apple Silicon，体积翻倍但覆盖更广。
-      wails build -clean -platform darwin/universal 2>&1 | tail -8
+      wails build -clean -tags xrepodesktop -platform darwin/universal 2>&1 | tail -8
 
       local appPath="$DESKTOP_DIR/build/bin/xrepo-desktop.app"
       if [ -d "$appPath" ]; then
@@ -212,7 +212,7 @@ buildDesktop() {
       esac
 
       # Linux 只构建当前架构：WebKit 依赖与目标机强绑定，交叉意义有限。
-      wails build -clean -platform "linux/$arch" 2>&1 | tail -8
+      wails build -clean -tags xrepodesktop -platform "linux/$arch" 2>&1 | tail -8
 
       local binPath="$DESKTOP_DIR/build/bin/xrepo-desktop"
       if [ -x "$binPath" ]; then
@@ -227,7 +227,7 @@ buildDesktop() {
       ;;
 
     *)
-      wails build -clean -platform windows/amd64 2>&1 | tail -8
+      wails build -clean -tags xrepodesktop -platform windows/amd64 2>&1 | tail -8
       ok "已生成 desktop/build/bin/xrepo-desktop.exe"
       ;;
   esac

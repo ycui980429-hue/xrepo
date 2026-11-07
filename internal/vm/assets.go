@@ -42,8 +42,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
-	"sync/atomic"
 	"time"
+	"sync/atomic"
 )
 
 // 资产下载源。
@@ -110,6 +110,8 @@ const (
 	VsockModuleAsset       = "vsock.ko"
 	VsockCommonModuleAsset = "vmw_vsock_virtio_transport_common.ko"
 	VsockVirtioModuleAsset = "vmw_vsock_virtio_transport.ko"
+	// OverlayModuleAsset overlayfs 模块（容器分层文件系统必需）。
+	OverlayModuleAsset = "overlay.ko"
 )
 
 // kernelModules 需要随 initramfs 携带的内核模块（顺序即 init 的加载顺序）。
@@ -137,6 +139,10 @@ var kernelModules = []struct {
 	{"net/vmw_vsock/vsock.ko.gz", VsockModuleAsset},
 	{"net/vmw_vsock/vmw_vsock_virtio_transport_common.ko.gz", VsockCommonModuleAsset},
 	{"net/vmw_vsock/vmw_vsock_virtio_transport.ko.gz", VsockVirtioModuleAsset},
+	// overlayfs：容器分层文件系统。缺它时引擎降级为逐层复制，
+	// rootfs 落在 initramfs tmpfs 上，pivot_root 因「新根与当前根
+	// 同一文件系统」被内核拒绝（EINVAL），容器无法启动。
+	{"fs/overlayfs/overlay.ko.gz", OverlayModuleAsset},
 }
 
 // AssetsDir 返回 VM 资产目录。
@@ -716,14 +722,12 @@ func (c *countingReader) Read(p []byte) (int, error) {
 //  3. 构建产物目录 dist/linux-<arch>/xrepo-linux-<arch>（build-desktop.sh 输出）；
 //  4. 主二进制同目录的 dist 下。
 //
+// 缓存刷新：已缓存的引擎二进制比来源旧时自动重新复制——
+// 应用升级后旧引擎会缺失新能力，此前只判断「文件存在」导致
+// 升级后 VM 里跑的还是老版本，新功能全部静默失效。
+//
 // 为什么不在线编译：VM 内没有 Go 工具链，且交叉编译应在开发/打包阶段完成。
 func ensureAgentBinary(ctx context.Context, path string, report func(string)) error {
-	if info, err := os.Stat(path); err == nil && info.Size() > 0 {
-		return nil
-	}
-
-	report("准备 VM 内引擎二进制")
-
 	candidates := make([]string, 0, 4)
 	if custom := strings.TrimSpace(os.Getenv("XREPO_LINUX_BIN")); custom != "" {
 		candidates = append(candidates, custom)
@@ -735,21 +739,39 @@ func ensureAgentBinary(ctx context.Context, path string, report func(string)) er
 		filepath.Join(distDir(), "xrepo-linux-"+arch),
 	)
 
+	// 找到最优来源（第一个存在的候选）。
+	var source string
+	var sourceInfo os.FileInfo
 	for _, candidate := range candidates {
 		if info, err := os.Stat(candidate); err == nil && info.Mode().IsRegular() && info.Size() > 0 {
-			if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
-				return err
-			}
-			if err := copyFile(candidate, path, 0o755); err != nil {
-				return fmt.Errorf("复制引擎二进制失败: %w", err)
-			}
-			return nil
+			source = candidate
+			sourceInfo = info
+			break
 		}
 	}
+	if source == "" {
+		return fmt.Errorf(
+			"未找到 Linux 版 xrepo 二进制（VM 内引擎需要）。" +
+				"请先执行 ./scripts/build.sh linux，或通过环境变量 XREPO_LINUX_BIN 指定路径")
+	}
 
-	return fmt.Errorf(
-		"未找到 Linux 版 xrepo 二进制（VM 内引擎需要）。" +
-			"请先执行 ./scripts/build.sh linux，或通过环境变量 XREPO_LINUX_BIN 指定路径")
+	// 缓存有效判定：存在、非空、且不旧于来源（秒级精度比较，
+	// 相同时间视为最新，避免重复复制）。
+	if info, err := os.Stat(path); err == nil && info.Size() > 0 &&
+		!info.ModTime().Before(sourceInfo.ModTime().Truncate(time.Second)) {
+		return nil
+	}
+
+	report("更新 VM 内引擎二进制")
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+		return err
+	}
+	if err := copyFile(source, path, 0o755); err != nil {
+		return fmt.Errorf("复制引擎二进制失败: %w", err)
+	}
+	// 触碰目标时间戳与来源对齐，保证下一次比较稳定。
+	_ = os.Chtimes(path, sourceInfo.ModTime(), sourceInfo.ModTime())
+	return nil
 }
 
 // runtimeArchOf 返回宿主机架构（映射到构建产物命名）。

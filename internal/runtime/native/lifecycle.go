@@ -3,6 +3,8 @@
 package native
 
 import (
+	"errors"
+	"syscall"
 	"context"
 	"fmt"
 	"os"
@@ -95,7 +97,8 @@ func (e *Engine) platformStart(ctx context.Context, id string) error {
 	e.mu.Lock()
 	if state.info.State == StateRunning {
 		e.mu.Unlock()
-		return fmt.Errorf("容器已在运行")
+		// 已在运行：幂等成功，与 docker start 对运行中容器的行为一致。
+		return nil
 	}
 	e.mu.Unlock()
 
@@ -111,7 +114,8 @@ func (e *Engine) platformStop(ctx context.Context, id string, timeoutSeconds int
 		return err
 	}
 	if state.pid <= 0 {
-		return fmt.Errorf("容器未在运行")
+		// 已停止：幂等成功，与 docker stop 对已停容器的行为一致。
+		return nil
 	}
 
 	return e.signalAndWait(ctx, state, timeoutSeconds)
@@ -277,6 +281,13 @@ func (e *Engine) signalAndWait(ctx context.Context, state *containerState, timeo
 
 	// 第一步：SIGTERM 优雅停止。
 	if err := syscallKill(pid, signalTerm); err != nil {
+		// 进程已不存在（如上次停止后 pid 未及复位）：按已停止处理，
+		// 与 docker stop 对已停容器的幂等语义一致。
+		if errors.Is(err, syscall.ESRCH) {
+			state.pid = -1
+			state.info.State = StateExited
+			return nil
+		}
 		return fmt.Errorf("发送停止信号失败: %w", err)
 	}
 
@@ -288,6 +299,8 @@ func (e *Engine) signalAndWait(ctx context.Context, state *containerState, timeo
 	deadline := time.Now().Add(time.Duration(timeout) * time.Second)
 	for time.Now().Before(deadline) {
 		if !processAlive(pid) {
+			state.pid = -1
+			state.info.State = StateExited
 			return nil
 		}
 		select {

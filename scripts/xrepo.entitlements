@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Virtualization.framework 硬性要求：无此权限的进程无法创建 VM。 -->
+	<key>com.apple.security.virtualization</key>
+	<true/>
+</dict>
+</plist>

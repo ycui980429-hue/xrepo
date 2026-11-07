@@ -93,6 +93,7 @@ func NewContainer(ctx context.Context, cfg *config.Config) (*Container, error) {
 	container.Token = NewTokenService(cfg.Auth, st.User, st.Repository)
 
 	// 容器运行时按配置初始化：driver=none 时保持为 nil，镜像仓库功能不受影响。
+	// Export 先于运行时构造：VM 驱动的镜像传输回调需要导出服务。
 	driverOpts := runtime.Options{
 		Endpoint:       cfg.Runtime.Endpoint,
 		RequestTimeout: cfg.RuntimeRequestTimeout(),
@@ -108,7 +109,7 @@ func NewContainer(ctx context.Context, cfg *config.Config) (*Container, error) {
 		}
 	case "vm":
 		// macOS 内嵌虚拟机：VM 内运行自研引擎，宿主机代理容器操作。
-		vmFactory, vmErr := vmDriverFactory(cfg)
+		vmFactory, vmErr := vmDriverFactory(cfg, container.Export, container.Image, "system")
 		if vmErr != nil {
 			_ = st.Close()
 			return nil, fmt.Errorf("初始化 VM 驱动失败: %w", vmErr)

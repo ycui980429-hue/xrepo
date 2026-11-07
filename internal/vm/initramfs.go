@@ -18,6 +18,8 @@ busybox mkdir -p /proc /sys /dev /tmp /run /etc /var/lib/xrepo/storage /var/lib/
 busybox mount -t proc proc /proc
 busybox mount -t sysfs sysfs /sys
 busybox mount -t devtmpfs devtmpfs /dev 2>/dev/null || busybox mdev -s
+busybox mkdir -p /sys/fs/cgroup
+busybox mount -t cgroup2 none /sys/fs/cgroup 2>/dev/null || echo "XREPO_DEBUG cgroup2 挂载失败"
 busybox mkdir -p /dev/pts /dev/shm
 busybox mount -t devpts devpts /dev/pts
 busybox mount -t tmpfs tmpfs /dev/shm
@@ -26,7 +28,7 @@ busybox mount -t tmpfs tmpfs /dev/shm
 # 不加载的后果：无熵 → getrandom 阻塞约 10 秒 → 引擎初始化数据库
 # 超时退出；无 virtio_net → 没有 eth0 → DHCP 失败 → 宿主机无法访问。
 # 加载顺序即依赖顺序；模块缺失或已内建时 insmod 失败属预期，继续即可。
-for module in /rng-core.ko /virtio-rng.ko /failover.ko /net_failover.ko /virtio_net.ko /af_packet.ko /vsock.ko /vmw_vsock_virtio_transport_common.ko /vmw_vsock_virtio_transport.ko; do
+for module in /rng-core.ko /virtio-rng.ko /overlay.ko /failover.ko /net_failover.ko /virtio_net.ko /af_packet.ko /vsock.ko /vmw_vsock_virtio_transport_common.ko /vmw_vsock_virtio_transport.ko; do
   if ! busybox insmod "$module" 2>/dev/null; then
     echo "XREPO_DEBUG insmod $module 失败"
   fi
@@ -79,8 +81,8 @@ log:
 XCONF
 
 # ---- 启动引擎 ----
-# 日志落文件而非 /dev/stderr：此阶段 /dev 可能尚未就绪，输出会丢失。
-/app/xrepo serve --config /etc/xrepo/config.yaml >/tmp/engine.log 2>&1 &
+# 日志直写串口控制台：宿主机可从 console.log 实时观察引擎行为。
+/app/xrepo serve --config /etc/xrepo/config.yaml >/dev/console 2>&1 &
 ENGINE_PID=$!
 
 # ---- 等待引擎就绪 ----
@@ -93,7 +95,6 @@ for i in $(busybox seq 1 60); do
   # 引擎进程已退出就没必要继续等：立刻把日志打到串口供宿主机诊断。
   if ! busybox kill -0 "$ENGINE_PID" 2>/dev/null; then
     echo "XREPO_VM_ENGINE_CRASH"
-    busybox cat /tmp/engine.log
     break
   fi
   busybox sleep 1

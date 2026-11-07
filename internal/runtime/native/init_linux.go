@@ -75,13 +75,29 @@ func RunInitStage(args []string) error {
 	// 4. pivot_root：把进程根目录切换到容器 rootfs。
 	//    旧根挂到 rootfs/.pivot_old，切换后再卸载，彻底脱离宿主机文件系统。
 	pivotDir := filepath.Join(rootfs, ".pivot_old")
-	if err := os.MkdirAll(pivotDir, 0o700); err != nil {
-		return fmt.Errorf("创建 pivot 目录失败: %w", err)
+	pivotErr := func() error {
+		if err := os.MkdirAll(pivotDir, 0o700); err != nil {
+			return fmt.Errorf("创建 pivot 目录失败: %w", err)
+		}
+		return syscall.PivotRoot(rootfs, pivotDir)
+	}()
+	if pivotErr != nil {
+		// pivot_root 在特殊根环境（如 initramfs tmpfs 上的 rootfs）会被
+		// 内核以 EINVAL 拒绝：新根与当前根处于同一文件系统。此时退回
+		// chroot——隔离弱于 pivot_root（宿主路径理论上可经特殊手段
+		// 逃逸），但在一次性 VM 内运行的容器场景中该弱化可以接受。
+		if err := chrootInto(rootfs); err != nil {
+			return fmt.Errorf("pivot_root 与 chroot 均失败: pivot=%v, chroot=%w", pivotErr, err)
+		}
+	} else {
+		// pivot 成功：切换工作目录到新根并卸载旧根，彻底脱离宿主文件系统。
+		if err := os.Chdir("/"); err != nil {
+			return fmt.Errorf("切换根目录失败: %w", err)
+		}
+		_ = syscall.Unmount("/.pivot_old", syscall.MNT_DETACH)
+		_ = os.Remove("/.pivot_old")
 	}
-	if err := syscall.PivotRoot(rootfs, pivotDir); err != nil {
-		return fmt.Errorf("pivot_root 失败（需要 CAP_SYS_ADMIN）: %w", err)
-	}
-	trace("pivot_root 完成")
+	trace("根文件系统切换完成")
 
 	// 5. 切换工作目录到新根。
 	if err := os.Chdir("/"); err != nil {
@@ -296,4 +312,18 @@ func lookPathInRoot(name string) (string, error) {
 		}
 	}
 	return "", fmt.Errorf("在 PATH 中未找到 %s", name)
+}
+
+// chrootInto 把进程根目录切换到 rootfs（pivot_root 的降级路径）。
+//
+// rootfs 在此之前已完成绑定挂载（自身即挂载点），chdir 进入后
+// 以 "." 为新根做 chroot 即可，避免路径拼接歧义。
+func chrootInto(rootfs string) error {
+	if err := os.Chdir(rootfs); err != nil {
+		return fmt.Errorf("进入新根失败: %w", err)
+	}
+	if err := syscall.Chroot("."); err != nil {
+		return fmt.Errorf("chroot 失败（需要 CAP_SYS_ADMIN）: %w", err)
+	}
+	return os.Chdir("/")
 }

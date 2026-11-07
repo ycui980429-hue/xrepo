@@ -38,13 +38,14 @@ LDFLAGS="-s -w \
   -X github.com/xrepo/xrepo/internal/version.BuildTime=$BUILD_TIME"
 
 if [ -t 1 ]; then
-  C_GREEN="\033[32m"; C_BLUE="\033[36m"; C_RESET="\033[0m"
+  C_GREEN="\033[32m"; C_BLUE="\033[36m"; C_YELLOW="\033[33m"; C_RESET="\033[0m"
 else
-  C_GREEN=""; C_BLUE=""; C_RESET=""
+  C_GREEN=""; C_BLUE=""; C_YELLOW=""; C_RESET=""
 fi
 
 info() { printf "${C_BLUE}[INFO]${C_RESET} %s\n" "$1"; }
 ok()   { printf "${C_GREEN}[ OK ]${C_RESET} %s\n" "$1"; }
+warn() { printf "${C_YELLOW}[WARN]${C_RESET} %s\n" "$1"; }
 
 # buildOne 编译指定平台与架构。
 #
@@ -106,6 +107,34 @@ packageOffline() {
   ok "已生成 $DIST_DIR/${packageName}.tar.gz（$size）"
 }
 
+# signDarwinBinaries 为 macOS 二进制注入虚拟化权限（ad-hoc 签名）。
+#
+# 为什么必须：Virtualization.framework 要求进程持有
+# com.apple.security.virtualization entitlement，普通 go build
+# 产物没有——VM 驱动会在启动时报「Invalid virtual machine
+# configuration」。ad-hoc 重签即可注入，无需开发者账号。
+signDarwinBinaries() {
+  local entitlements="$ROOT_DIR/scripts/xrepo.entitlements"
+  if [ ! -f "$entitlements" ]; then
+    warn "缺少 $entitlements，跳过签名（VM 驱动将无法启动）"
+    return 0
+  fi
+  if ! command -v codesign >/dev/null 2>&1; then
+    warn "未找到 codesign，跳过签名"
+    return 0
+  fi
+  local arch
+  for arch in amd64 arm64; do
+    local binary="$DIST_DIR/xrepo-darwin-$arch"
+    [ -f "$binary" ] || continue
+    if codesign --force --sign - --entitlements "$entitlements" "$binary" >/dev/null 2>&1; then
+      ok "已注入虚拟化权限：$(basename "$binary")"
+    else
+      warn "签名失败：$(basename "$binary")（VM 驱动将无法启动）"
+    fi
+  done
+}
+
 # main 主流程。
 main() {
   local target="${1:-all}"
@@ -141,6 +170,7 @@ main() {
   if [ "$buildOs" = "all" ] || [ "$buildOs" = "darwin" ]; then
     buildOne darwin amd64
     buildOne darwin arm64
+    signDarwinBinaries
   fi
 
   if [ "$doPackage" = "true" ] || [ "$buildOs" = "all" ]; then

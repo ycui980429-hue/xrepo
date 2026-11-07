@@ -2,6 +2,8 @@ package api
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -12,6 +14,7 @@ import (
 	"github.com/xrepo/xrepo/internal/pkg/codes"
 	"github.com/xrepo/xrepo/internal/pkg/ctxkit"
 	"github.com/xrepo/xrepo/internal/pkg/errs"
+	"github.com/xrepo/xrepo/internal/pkg/logx"
 	"github.com/xrepo/xrepo/internal/pkg/resp"
 	"github.com/xrepo/xrepo/internal/service"
 )
@@ -112,8 +115,37 @@ func noContent(c *gin.Context) {
 }
 
 // respondError 统一错误响应封装，便于 handler 内直观调用。
+//
+// 响应体只携带面向用户的 Message；底层原因（Cause 链）在这里
+// 全量写入服务日志——排障时没有原因链，连接失败与凭证错误
+// 这类问题只能靠猜。
 func respondError(c *gin.Context, err error) {
+	if err != nil {
+		logx.Error("请求处理失败",
+			fmt.Errorf("%s: %w", c.Request.URL.Path, err),
+			"原因链", errorChainOf(err))
+	}
 	resp.Fail(c, err)
+}
+
+// errorChainOf 展开错误因果链，避免只看到最外层包装。
+func errorChainOf(err error) string {
+	parts := make([]string, 0, 3)
+	for e := err; e != nil; e = errors.Unwrap(e) {
+		parts = append(parts, e.Error())
+		if len(parts) >= 3 {
+			break
+		}
+	}
+	seen := map[string]bool{}
+	unique := parts[:0]
+	for _, p := range parts {
+		if !seen[p] {
+			seen[p] = true
+			unique = append(unique, p)
+		}
+	}
+	return strings.Join(unique, " ← ")
 }
 
 // parsePaging 解析分页参数，非法值回退默认值。

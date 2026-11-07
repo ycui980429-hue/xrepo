@@ -58,29 +58,6 @@ type Ref struct {
 	Tag string
 }
 
-// baseURLOf 返回该引用的 Registry API 根地址。
-//
-// mirrorOverride 显式指定镜像源时优先（CLI --mirror / 请求参数）；
-// 其次环境变量 XREPO_REGISTRY_MIRROR；Docker Hub 默认走
-// registry-1.docker.io（docker.io 只是门户域名）。镜像源只对
-// Docker Hub 生效，其他仓库一律直连。
-func baseURLOf(host, mirrorOverride string) string {
-	if host == DefaultHost {
-		mirror := strings.TrimSpace(mirrorOverride)
-		if mirror == "" {
-			mirror = strings.TrimSpace(os.Getenv("XREPO_REGISTRY_MIRROR"))
-		}
-		if mirror != "" {
-			if !strings.Contains(mirror, "://") {
-				mirror = "https://" + mirror
-			}
-			return strings.TrimRight(mirror, "/")
-		}
-		return dockerRegistryEndpoint
-	}
-	return "https://" + host
-}
-
 // ParseRef 把用户输入的镜像引用解析为仓库主机 + 路径 + 标签。
 //
 // 兼容四种写法：
@@ -141,45 +118,167 @@ func ParseRef(image string) (Ref, error) {
 	return ref, nil
 }
 
+// 内置公共镜像源（仅对 Docker Hub 生效）。
+//
+// 「多地拿镜像」：直连不通时按序尝试，首个可用者胜出。
+// 镜像源返回的内容全部经过摘要校验（数据块 sha256 与 manifest
+// 逐字节对账），但 manifest 本身以镜像源返回为准——把镜像源
+// 指向可信端点（私有代理）仍是内网场景的推荐做法。
+var dockerHubMirrors = []string{
+	"https://docker.m.daocloud.io",
+	"https://docker.1ms.run",
+}
+
 // Client Registry V2 客户端（面向单个仓库）。
+//
+// 「多地」容错：维护候选端点列表（显式镜像源 → 环境变量镜像源 →
+// 官方直连 → 内置公共镜像源），Authenticate 逐个探测，首个可用的
+// 端点被记住并服务于后续 manifest 与数据块请求。
 type Client struct {
 	// ref 已解析的镜像引用。
 	ref Ref
-	// baseURL Registry API 根地址（含协议）。
-	baseURL string
+	// candidates 候选端点（按优先级）。
+	candidates []string
+	// active 当前生效端点的下标（探测成功后固定）。
+	active int
 	// http HTTP 客户端（长超时，镜像层较大）。
 	http *http.Client
 	// token Bearer 令牌（匿名或凭证换取）。
 	token string
+	// activeSource 当前端点的来源描述（进度提示用）。
+	activeSource string
 }
 
 // NewClient 创建客户端。
 //
 // scheme 通常为 https；内网 Harbor/Registry 常为 http，可显式指定。
-// mirrorOverride 为 Docker Hub 镜像源（如 https://docker.m.daocloud.io），
-// 显式指定优先于环境变量。
+// mirrorOverride 显式指定 Docker Hub 镜像源时，只尝试该源与官方
+// 直连；未指定时按 环境变量 → 直连 → 内置镜像源 的顺序多源容错。
 func NewClient(ref Ref, scheme, mirrorOverride string) *Client {
 	if scheme == "" {
 		scheme = "https"
 	}
-	base := baseURLOf(ref.Host, mirrorOverride)
-	if ref.Host == DefaultHost && strings.Contains(base, "registry-1.docker.io") {
-		base = scheme + "://registry-1.docker.io"
+
+	var candidates []string
+	sources := make([]string, 0, 4)
+	if ref.Host == DefaultHost {
+		explicit := strings.TrimSpace(mirrorOverride)
+		if explicit == "" {
+			explicit = strings.TrimSpace(os.Getenv("XREPO_REGISTRY_MIRROR"))
+		}
+		if explicit != "" {
+			sources = append(sources, explicit)
+		}
+		sources = append(sources, "direct")
+		if explicit == "" {
+			// 未钉死镜像源时才启用内置多源：用户明确指定的场景
+			// （内网私有代理）多试公共源只会浪费时间。
+			sources = append(sources, dockerHubMirrors...)
+		}
+	} else {
+		sources = append(sources, "direct")
 	}
+
+	seen := map[string]bool{}
+	for _, source := range sources {
+		var base string
+		switch source {
+		case "direct":
+			base = directURLOf(ref.Host, scheme)
+		default:
+			base = normalizeMirrorURL(source)
+		}
+		if base == "" || seen[base] {
+			continue
+		}
+		seen[base] = true
+		candidates = append(candidates, base)
+	}
+
 	return &Client{
-		ref:     ref,
-		baseURL: base,
-		http:    &http.Client{Timeout: defaultTimeout},
+		ref:          ref,
+		candidates:   candidates,
+		http:         &http.Client{Timeout: defaultTimeout},
+		activeSource: "direct",
 	}
 }
 
-// authenticate 完成 Registry 鉴权。
+// directURLOf 官方直连端点。
+func directURLOf(host, scheme string) string {
+	if host == DefaultHost {
+		// Docker Hub 的 API 端点与门户域名不同。
+		return scheme + "://" + strings.TrimPrefix(dockerRegistryEndpoint, "https://")
+	}
+	return "https://" + host
+}
+
+// normalizeMirrorURL 镜像源地址规范化（补协议、去尾斜杠）。
+func normalizeMirrorURL(mirror string) string {
+	mirror = strings.TrimSpace(mirror)
+	if mirror == "" {
+		return ""
+	}
+	if !strings.Contains(mirror, "://") {
+		mirror = "https://" + mirror
+	}
+	return strings.TrimRight(mirror, "/")
+}
+
+// baseURL 当前生效端点。
+func (c *Client) baseURL() string {
+	if c.active < len(c.candidates) {
+		return c.candidates[c.active]
+	}
+	return c.candidates[0]
+}
+
+// Authenticate 完成 Registry 鉴权（含多源探测）。
+//
+// 逐个候选端点尝试完整握手（ping + 换令牌），首个成功的端点被
+// 固定为后续请求的通道。全部失败时返回最后一个错误。
+func (c *Client) Authenticate(ctx context.Context, username, password string) error {
+	var lastErr error
+	for i, base := range c.candidates {
+		err := c.authenticateAt(ctx, base, username, password)
+		if err == nil {
+			c.active = i
+			c.activeSource = sourceLabelOf(base)
+			return nil
+		}
+		// 鉴权被拒说明端点可达但凭证不对：换端点没有意义。
+		if errors.Is(err, errAuthRejected) {
+			return err
+		}
+		lastErr = err
+	}
+	return fmt.Errorf("所有来源均不可达（已尝试 %d 个端点）：%w",
+		len(c.candidates), lastErr)
+}
+
+// sourceLabelOf 端点来源描述（进度提示用）。
+func sourceLabelOf(base string) string {
+	switch {
+	case strings.Contains(base, "registry-1.docker.io"):
+		return "Docker Hub 直连"
+	case strings.Contains(base, "daocloud"):
+		return "镜像源 docker.m.daocloud.io"
+	case strings.Contains(base, "1ms.run"):
+		return "镜像源 docker.1ms.run"
+	default:
+		return base
+	}
+}
+
+// errAuthRejected 端点可达但凭证被拒绝（不再尝试其他端点）。
+var errAuthRejected = errors.New("auth rejected")
+
+// authenticateAt 在指定端点完成鉴权握手。
 //
 // 流程：GET /v2/ 探测 → 若 401 且响应带 WWW-Authenticate: Bearer
 // realm=...，service=...，scope=...，则向 realm 换取令牌（匿名或
 // Basic 凭证）；若 200 则仓库不需要鉴权（内网镜像常见）。
-func (c *Client) Authenticate(ctx context.Context, username, password string) error {
-	pingURL := c.baseURL + "/v2/"
+func (c *Client) authenticateAt(ctx context.Context, base, username, password string) error {
+	pingURL := base + "/v2/"
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, pingURL, nil)
 	if err != nil {
 		return err
@@ -189,7 +288,7 @@ func (c *Client) Authenticate(ctx context.Context, username, password string) er
 	}
 	response, err := c.http.Do(request)
 	if err != nil {
-		return fmt.Errorf("连接仓库 %s 失败: %w", c.ref.Host, err)
+		return fmt.Errorf("连接 %s 失败: %w", base, err)
 	}
 	defer func() { _ = response.Body.Close() }()
 
@@ -204,7 +303,8 @@ func (c *Client) Authenticate(ctx context.Context, username, password string) er
 	if !strings.HasPrefix(strings.ToLower(challenge), "bearer ") {
 		// Basic 鉴权仓库：后续请求直接带凭证即可。
 		if username == "" {
-			return fmt.Errorf("仓库 %s 需要登录凭证，请用 --username/--password 提供", c.ref.Host)
+			return fmt.Errorf("%w：仓库 %s 需要登录凭证，请用 --remote-username/--remote-password 提供",
+				errAuthRejected, c.ref.Host)
 		}
 		return nil
 	}
@@ -241,8 +341,12 @@ func (c *Client) Authenticate(ctx context.Context, username, password string) er
 	}
 	defer func() { _ = authResponse.Body.Close() }()
 
+	if authResponse.StatusCode == http.StatusUnauthorized || authResponse.StatusCode == http.StatusForbidden {
+		return fmt.Errorf("%w：获取访问令牌被拒绝（HTTP %d），请检查仓库凭证",
+			errAuthRejected, authResponse.StatusCode)
+	}
 	if authResponse.StatusCode != http.StatusOK {
-		return fmt.Errorf("获取访问令牌被拒绝（HTTP %d），请检查仓库凭证", authResponse.StatusCode)
+		return fmt.Errorf("获取访问令牌返回 HTTP %d", authResponse.StatusCode)
 	}
 
 	var body struct {
@@ -306,7 +410,7 @@ var manifestAccept = strings.Join([]string{
 // 返回内容、媒体类型与内容摘要（Docker-Content-Digest 头，
 // 仓库未返回时按 sha256 现算）。
 func (c *Client) GetManifest(ctx context.Context, reference string) ([]byte, string, string, error) {
-	manifestURL := c.baseURL + "/v2/" + c.ref.Path + "/manifests/" + reference
+	manifestURL := c.baseURL() + "/v2/" + c.ref.Path + "/manifests/" + reference
 	response, err := c.do(ctx, http.MethodGet, manifestURL, manifestAccept)
 	if err != nil {
 		return nil, "", "", err
@@ -387,7 +491,7 @@ func SelectManifest(content []byte, osName, arch string) (string, *oci.Platform,
 //
 // 调用方负责关闭返回的 reader；size 为 -1 表示仓库未声明长度。
 func (c *Client) GetBlob(ctx context.Context, digest string) (io.ReadCloser, int64, error) {
-	blobURL := c.baseURL + "/v2/" + c.ref.Path + "/blobs/" + digest
+	blobURL := c.baseURL() + "/v2/" + c.ref.Path + "/blobs/" + digest
 	response, err := c.do(ctx, http.MethodGet, blobURL, "")
 	if err != nil {
 		return nil, -1, err

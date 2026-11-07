@@ -179,6 +179,13 @@ func (a *App) containerRun(args []string) int {
 		return ExitUsage
 	}
 
+	// Docker 风格尾部命令：镜像名之后的位置参数即启动命令
+	// （xrepo run alpine -- echo hi），与 docker run 完全一致；
+	// 与 --cmd 同时给时尾部写法优先。
+	if flags.NArg() > 1 {
+		*command = strings.Join(flags.Args()[1:], " ")
+	}
+
 	// 解析端口映射。
 	parsedPorts, err := parsePortBindings(*ports)
 	if err != nil {

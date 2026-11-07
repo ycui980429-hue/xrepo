@@ -421,7 +421,7 @@ bodyChildren.push(body("pull 命令对标 docker pull 的使用直觉：不带 -
 bodyChildren.push(tableCaption("表 4-1 pull 命令参数"));
 bodyChildren.push(bizTable(["参数", "说明"], [30, 70], [
   ["--platform", "目标平台，如 linux/arm64；默认跟随服务端架构"],
-  ["--mirror", "Docker Hub 镜像源；内网环境指向私有镜像代理，默认读环境变量 XREPO_REGISTRY_MIRROR"],
+  ["--mirror", "钉死 Docker Hub 镜像源（内网私有代理）；不指定时自动多源容错：环境变量镜像源 → 官方直连 → 内置公共镜像源，首个可用者胜出"],
   ["--remote-username / --remote-password", "上游仓库凭证（拉取私有镜像用）；公开镜像无需提供"],
   ["-f", "输出文件路径；提供时语义变为从 xrepo 导出归档"],
 ]));
@@ -773,6 +773,7 @@ bodyChildren.push(numbered("maint-steps", "在 Word 或 WPS 中打开核对目�
 bodyChildren.push(h2("14.3 版本记录"));
 bodyChildren.push(tableCaption("表 14-2 版本记录"));
 bodyChildren.push(bizTable(["日期", "文档版本", "xrepo 版本", "变更摘要"], [16, 14, 16, 54], [
+  ["2026-11-07", "V1.2", "1.0.0", "镜像拉取升级为多源容错（官方直连 + 内置公共镜像源自动切换，--mirror 可钉死私有代理）；容器运行全面打通：macOS 服务端启用内嵌虚拟机驱动（xrepo serve 直接部署容器）、镜像经虚拟机直连通道流入虚拟机、run 命令支持 Docker 风格尾部命令（run 镜像 -- 命令 参数）、start/stop 幂等语义对标 Docker"],
   ["2026-11-07", "V1.1", "1.0.0", "pull 命令升级为双语义：新增从 Docker Hub 及任意 OCI 兼容仓库直接拉取入库（--mirror 指定镜像源、--platform 选平台、--remote-username/--remote-password 私仓凭证），带 -f 保留原导出行为；新增服务端接口 /api/v1/images/remote-pull 与内部包 internal/remote（Registry V2 客户端）"],
   ["2026-11-07", "V1.0", "1.0.0", "初版发布：覆盖安装部署、客户端配置、镜像操作、容器操作、系统运维、官方镜像仓库、运行时与资源限制、macOS 桌面版与内嵌虚拟机，共 7 组 40 余条命令（含 Docker 对标命令 images、search、tag、rmi、exec、system df 等）"],
 ]));

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -98,17 +99,29 @@ func (h *Handler) ListContainers(c *gin.Context) {
 // DeployContainer 部署容器。
 //
 // 请求体与 service.DeployRequest 一致，字段说明见接口文档。
+//
+// start 字段的默认语义：未传时部署后立即启动，显式传 false 时仅创建。
+// 判定必须基于 JSON 键是否存在——此前误用 GetPostForm（只查表单），
+// JSON 请求里的 start=false 永远检测不到，被无条件改成 true，
+// 导致调用方「先创建再启动」的两步流程在创建阶段就把容器启动了。
 func (h *Handler) DeployContainer(c *gin.Context) {
+	body, err := c.GetRawData()
+	if err != nil {
+		respondError(c, errs.Newf(codes.ParamInvalid, "读取请求体失败：%v", err))
+		return
+	}
+
 	var req service.DeployRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
+	if err := json.Unmarshal(body, &req); err != nil {
 		respondError(c, errs.Newf(codes.ParamInvalid, "请求参数不合法：%v", err))
 		return
 	}
 
 	req.Operator = ctxkit.Username(c)
 	req.ClientIp = clientIp(c)
-	// 默认部署后立即启动；显式传 start=false 时仅创建。
-	if _, exists := c.GetPostForm("start"); !exists {
+	var probe map[string]json.RawMessage
+	_ = json.Unmarshal(body, &probe)
+	if _, exists := probe["start"]; !exists {
 		req.Start = true
 	}
 

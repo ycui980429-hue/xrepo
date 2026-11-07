@@ -10,7 +10,8 @@ import (
 )
 
 // vmDriverFactory 非 macOS 平台不支持 VM 驱动。
-func vmDriverFactory(cfg *config.Config) (func(string) runtime.Driver, error) {
+func vmDriverFactory(cfg *config.Config, export *ExportService, image *ImageService,
+	operator string) (func(string) runtime.Driver, error) {
 	return nil, fmt.Errorf("VM 驱动仅支持 macOS（Virtualization.framework）")
 }
 

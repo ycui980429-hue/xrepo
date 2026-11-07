@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net"
 	"net/http"
 	"os"
@@ -370,18 +371,37 @@ func (d *vmDriver) PullImage(ctx context.Context, image string, authHeader strin
 // errUnauthorized 首次导入返回 401 的信号（触发重登重试）。
 var errUnauthorized = errors.New("unauthorized")
 
-// postStream 发送流式 POST（用于大归档导入），自动携带令牌。
+// postStream 以 multipart 表单发送流式归档（用于镜像导入）。
+//
+// 服务端的导入接口按标准文件上传处理（字段名 file），因此这里
+// 用 multipart 包装流式内容，边读边写、不落盘。
 //
 // 返回 401 时以 errUnauthorized 信号交还调用方决定如何重试
 // （流的消费方不同，重试策略不同）。
 func (d *vmDriver) postStream(ctx context.Context, url string, stream io.ReadCloser) (int, io.ReadCloser, error) {
 	defer func() { _ = stream.Close() }()
 
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, url, stream)
+	// 管道桥接：读端作为请求体，写端由 goroutine 写入 multipart。
+	pipeReader, pipeWriter := io.Pipe()
+	multipartWriter := multipart.NewWriter(pipeWriter)
+	go func() {
+		part, err := multipartWriter.CreateFormFile("file", "image.tar")
+		if err == nil {
+			_, err = io.Copy(part, stream)
+		}
+		closeErr := multipartWriter.Close()
+		if err != nil {
+			_ = pipeWriter.CloseWithError(err)
+			return
+		}
+		_ = pipeWriter.CloseWithError(closeErr)
+	}()
+
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, url, pipeReader)
 	if err != nil {
 		return 0, nil, err
 	}
-	request.Header.Set("Content-Type", "application/octet-stream")
+	request.Header.Set("Content-Type", multipartWriter.FormDataContentType())
 	request.Header.Set("Authorization", "Bearer "+d.currentToken())
 
 	response, err := d.client.Do(request)
@@ -477,6 +497,11 @@ func (d *vmDriver) RemoveImage(ctx context.Context, image string, force bool) er
 }
 
 // CreateContainer 在 VM 内创建容器。
+// CreateContainer 在 VM 内创建容器。
+//
+// 返回值约定为容器名：VM 引擎的全部操作接口按名字寻址（:name），
+// 名字全局唯一，作为宿主机侧的 RuntimeId 句柄稳定可用——
+// 此前返回 VM 的内部 UUID，导致后续 start/stop 按 UUID 找不到容器。
 func (d *vmDriver) CreateContainer(ctx context.Context, spec runtime.ContainerSpec) (string, error) {
 	payload, err := json.Marshal(map[string]any{
 		"name":          spec.Name,
@@ -517,7 +542,7 @@ func (d *vmDriver) CreateContainer(ctx context.Context, spec runtime.ContainerSp
 	if body.Data.Id == "" {
 		return "", fmt.Errorf("VM 未返回容器 ID")
 	}
-	return body.Data.Id, nil
+	return spec.Name, nil
 }
 
 // StartContainer 在 VM 内启动容器。
