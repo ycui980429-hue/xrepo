@@ -186,6 +186,8 @@ func (a *App) Run(args []string) int {
 		return a.runDoctor(rest)
 	case "repo":
 		return a.runRepo(rest)
+	case "compose":
+		return a.runCompose(rest)
 	case "build":
 		return a.runBuild(rest)
 	case "images":

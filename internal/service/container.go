@@ -47,6 +47,8 @@ type Container struct {
 	RemotePush *RemotePushService
 	// Build 镜像构建服务（Dockerfile 子集），driver 非 native 时为 nil。
 	Build *BuildService
+	// Compose 多容器编排服务。
+	Compose *ComposeService
 	// Export 导出服务。
 	Export *ExportService
 	// Gc 垃圾回收服务。
@@ -131,6 +133,8 @@ func NewContainer(ctx context.Context, cfg *config.Config) (*Container, error) {
 	container.runtime = driver
 	container.Container = NewContainerService(cfg, driver, st,
 		container.Repository, container.Image, container.Audit)
+
+	container.Compose = NewComposeService(container.Container, container.Audit)
 
 	// 构建服务：native 驱动下直接复用同一引擎（共享层存储）。
 	if nativeDriver, ok := driver.(*native.Driver); ok {

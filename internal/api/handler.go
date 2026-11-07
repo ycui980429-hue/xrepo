@@ -87,6 +87,10 @@ func (h *Handler) Register(group *gin.RouterGroup) {
 		authed.POST("/images/remote-pull", h.RemotePullImage)
 		authed.POST("/images/remote-push", h.RemotePushImage)
 		authed.POST("/images/build", h.BuildImage)
+
+		// 多容器编排（compose 子集）。
+		authed.POST("/compose/up", h.ComposeUp)
+		authed.POST("/compose/down", h.ComposeDown)
 		authed.GET("/images/import/tasks", h.ListImportTasks)
 		authed.GET("/images/import/tasks/:id", h.GetImportTask)
 		authed.GET("/images/export", h.ExportImage)
