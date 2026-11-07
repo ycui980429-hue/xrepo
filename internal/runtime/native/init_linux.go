@@ -138,6 +138,13 @@ func RunInitStage(args []string) error {
 		return fmt.Errorf("镜像未定义启动命令，请通过 command 指定")
 	}
 
+	// 9.5 安全基线：裁剪 capabilities + 禁止提权（方案 §5）。
+	// 必须在挂载与 pivot 之后（需要 CAP_SYS_ADMIN），exec 之前。
+	if err := applySecurityBaseline(); err != nil {
+		return err
+	}
+	trace("安全基线已施加（capabilities 白名单 + no_new_privs）")
+
 	// 10. exec 替换当前进程：容器内 1 号进程即为目标程序。
 	//     使用 syscall.Exec 保证 PID 不变（保持 PID 1 语义，
 	//     使容器内信号处理与 docker 行为一致）。
