@@ -158,6 +158,14 @@ func (e *Engine) platformRemove(ctx context.Context, id string, force bool) erro
 		state.cancel()
 	}
 
+	// 清理容器网络（删除 veth 即连带容器侧）与端口映射规则。
+	teardownContainerNetwork(state.info.Id)
+	for _, binding := range state.spec.Ports {
+		if binding.HostPort > 0 {
+			unportForward(binding.HostPort)
+		}
+	}
+
 	// 卸载 overlayfs 后再删目录，否则会留下挂载点。
 	if state.mergedDir != "" {
 		_ = unmountAll(state.mergedDir)

@@ -151,6 +151,12 @@ func (d *Driver) CreateContainer(ctx context.Context, spec runtime.ContainerSpec
 			PidsLimit:           spec.Limits.PidsLimit,
 		},
 	}
+	// 端口映射：运行时通用类型转引擎内部类型。
+	for _, p := range spec.Ports {
+		nativeSpec.Ports = append(nativeSpec.Ports, PortBinding{
+			ContainerPort: p.ContainerPort, HostPort: p.HostPort, Protocol: p.Protocol,
+		})
+	}
 	// 卷挂载：运行时通用类型转引擎内部类型。
 	for _, m := range spec.Mounts {
 		nativeSpec.Mounts = append(nativeSpec.Mounts, MountSpec{

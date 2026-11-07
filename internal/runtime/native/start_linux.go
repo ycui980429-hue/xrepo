@@ -107,6 +107,38 @@ func (e *Engine) startContainer(ctx context.Context, state *containerState) erro
 	state.info.State = StateRunning
 	state.info.Pid = state.pid
 
+	// 容器网络：bridge 模式下建立 veth、分配 IP、配置路由与端口映射。
+	// 失败时停止容器并返回明确错误——网络不通却显示"运行中"会误导用户。
+	if spec.NetworkMode != "host" && spec.NetworkMode != "none" {
+		if err := ensureBridgeNetwork(); err != nil {
+			_ = terminateProcess(state.pid)
+			_ = logFile.Close()
+			return fmt.Errorf("初始化默认网络失败: %w", err)
+		}
+		containerIp, ipErr := allocateContainerIP(state.info.Id)
+		if ipErr != nil {
+			_ = terminateProcess(state.pid)
+			_ = logFile.Close()
+			return ipErr
+		}
+		if netErr := setupContainerNetwork(state.pid, state.info.Id, containerIp); netErr != nil {
+			teardownContainerNetwork(state.info.Id)
+			_ = terminateProcess(state.pid)
+			_ = logFile.Close()
+			return fmt.Errorf("配置容器网络失败: %w", netErr)
+		}
+		state.info.containerIp = containerIp
+		// 端口映射：nftables DNAT。
+		for _, binding := range spec.Ports {
+			if binding.HostPort <= 0 || binding.ContainerPort <= 0 {
+				continue
+			}
+			if fwdErr := portForward(containerIp, binding.HostPort, binding.ContainerPort); fwdErr != nil {
+				state.info.Warning = "端口映射未生效: " + fwdErr.Error()
+			}
+		}
+	}
+
 	// 写入 cgroup 施加资源限制（对标 docker run --cpus/--memory/--pids-limit）。
 	cgroupPath, cgErr := applyCgroupLimits(state.pid, state.info.Name, spec.Limits)
 	if cgErr != nil {

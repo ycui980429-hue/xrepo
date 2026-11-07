@@ -32,6 +32,18 @@ type ContainerSpec struct {
 	NetworkMode string
 	// Mounts 目录挂载（宿主路径:容器路径:只读）。
 	Mounts []MountSpec
+	// Ports 端口映射（bridge 模式下用 nftables DNAT 下发）。
+	Ports []PortBinding
+}
+
+// PortBinding 端口映射绑定。
+type PortBinding struct {
+	// ContainerPort 容器内端口。
+	ContainerPort int
+	// HostPort 宿主机端口。
+	HostPort int
+	// Protocol 协议（tcp/udp），默认 tcp。
+	Protocol string
 }
 
 // MountSpec 卷挂载。
@@ -78,6 +90,8 @@ type ContainerInfo struct {
 	Warning string
 	// cgroupPath 关联的 cgroup 路径，内部使用。
 	cgroupPath string
+	// containerIp 容器在 bridge 网络上的地址（host/none 模式为空）。
+	containerIp string
 }
 
 // ResourceLimits 资源限制。
