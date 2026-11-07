@@ -1,0 +1,22 @@
+# XRepo 服务端默认配置（信创服务器部署模板）。
+# 完整字段说明见 docs/DEPLOY.md 与 deploy/config.example.yaml。
+server:
+  host: 0.0.0.0
+  port: 9090
+  registryHost: 127.0.0.1:9090
+database:
+  path: /var/lib/xrepo/xrepo.db
+storage:
+  rootDir: /var/lib/xrepo/storage
+auth:
+  # 首次启动建库时生效；安装后请立即修改密码。
+  jwtSecret: ""
+  adminUsername: admin
+  adminPassword: Xrepo@123456
+  localNoAuth: false
+runtime:
+  # Linux 服务器推荐 native（自研引擎，无需 Docker）。
+  driver: native
+log:
+  level: info
+  format: text

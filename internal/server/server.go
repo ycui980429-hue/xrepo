@@ -2,6 +2,8 @@
 package server
 
 import (
+	"os/exec"
+	"runtime"
 	"context"
 	"errors"
 	"fmt"
@@ -260,6 +262,26 @@ func (s *Server) startVsockChannel() {
 		}
 	}()
 	logx.Info("vsock 通道已启用（宿主机直连，不经 IP）", "port", port)
+
+	// 非 root 执行诊断：容器内进程常以非 root 运行（如 nginx 的
+	// worker 用户），若 VM 根环境就拒绝非 root exec，用户看到的是
+	// 应用层的 403/拒绝，极难定位到引擎——这里在启动时给出结论。
+	if runtime.GOOS == "linux" {
+		go func() {
+			cmd := exec.Command("/bin/busybox", "echo", "ok")
+			cmd.SysProcAttr = &syscall.SysProcAttr{
+				Credential: &syscall.Credential{Uid: 65534, Gid: 65534},
+			}
+			out, err := cmd.CombinedOutput()
+			if err != nil {
+				logx.Warn("VM 非 root 执行诊断：非 root 用户无法执行文件" +
+					"（容器内 worker 类进程将无法工作），err 输出见字段",
+					"err", err, "输出", string(out))
+				return
+			}
+			logx.Info("VM 非 root 执行诊断：正常", "输出", string(out))
+		}()
+	}
 
 	// 容器端口转发复用通道（连接头带目标端口，规则热更新）。
 	if err := netforward.StartMux(); err != nil {

@@ -1,0 +1,54 @@
+# nfpm 打包配置：一份配置同时产出 deb 与 rpm。
+#
+# 用法（架构名映射是最大的坑）：
+#   deb 用 loong64 / rpm 用 loongarch64，nfpm 自动映射；
+#   amd64 → x86_64（海光/兆芯）、arm64 → aarch64（鲲鹏/飞腾）。
+#
+# 构建入口：scripts/build-packages.sh（二进制 + 出包 + 校验）。
+name: xrepo
+arch: ${ARCH}
+platform: linux
+version: ${VERSION}
+release: 1
+section: admin
+priority: optional
+maintainer: XRepo Team <dev@example.com>
+vendor: XRepo
+homepage: https://github.com/ycui980429-hue/xrepo
+description: |
+  XRepo 容器引擎 —— 信创环境的容器镜像仓库与容器运行平台。
+  自研 runtime（namespaces/cgroups/overlayfs），不依赖 Docker；
+  兼容 docker save/OCI Layout/Registry v2；纯静态二进制、零外部依赖。
+contents:
+  # CLI + 服务端二进制（同一文件，serve 为服务模式）。
+  - src: ./dist/xrepo-linux-${ARCH}
+    dst: /usr/bin/xrepo
+    file_info:
+      mode: 0755
+  # systemd 服务单元（装完即自启）。
+  - src: ./packaging/systemd/xrepod.service
+    dst: /usr/lib/systemd/system/xrepod.service
+  # 配置模板：noreplace 保证升级不覆盖用户配置。
+  - src: ./packaging/config.yaml
+    dst: /etc/xrepo/config.yaml
+    type: config|noreplace
+    file_info:
+      mode: 0640
+  # 数据目录（镜像层、容器、数据库）。
+  - dst: /var/lib/xrepo
+    type: dir
+    file_info:
+      mode: 0700
+  - dst: /var/lib/xrepo/storage
+    type: dir
+    file_info:
+      mode: 0700
+scripts:
+  postinstall: ./packaging/scripts/postinstall.sh
+  preremove: ./packaging/scripts/preremove.sh
+# 不声明任何运行时依赖：静态二进制，避免信创环境依赖解析卡住。
+overrides:
+  deb:
+    depends: []
+  rpm:
+    depends: []

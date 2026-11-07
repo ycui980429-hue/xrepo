@@ -1,0 +1,21 @@
+[Unit]
+Description=XRepo Container Engine (xrepod)
+Documentation=https://github.com/ycui980429-hue/xrepo
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+ExecStart=/usr/bin/xrepo serve --config /etc/xrepo/config.yaml
+# 优雅关闭：先 SIGTERM 停止接收请求，容器随引擎退出而停止。
+KillSignal=SIGTERM
+TimeoutStopSec=30
+Restart=on-failure
+RestartSec=5
+# 数据目录属主 root（引擎需要 root 操作 namespace/overlayfs）。
+WorkingDirectory=/var/lib/xrepo
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target
