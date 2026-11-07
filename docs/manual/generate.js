@@ -826,6 +826,7 @@ bodyChildren.push(numbered("maint-steps", "在 Word 或 WPS 中打开核对目�
 bodyChildren.push(h2("14.3 版本记录"));
 bodyChildren.push(tableCaption("表 14-2 版本记录"));
 bodyChildren.push(bizTable(["日期", "文档版本", "xrepo 版本", "变更摘要"], [16, 14, 16, 54], [
+  ["2026-11-08", "V1.6", "1.0.0", "M4 桌面端对齐 Docker Desktop（新增卷/网络/设置页）；M6 安全基线（capabilities 白名单 + no_new_privs，CapEff 由全开裁剪为 a8046dff，容器功能不受影响）；全部安装包重打（DMG + 离线包 ×2 + deb/rpm ×2）"],
   ["2026-11-08", "V1.5", "1.0.0", "M2/M6 网络与编排：自研 bridge 网络（xrepo0 网桥 + 每容器 veth + IP 分配 + nftables MASQUERADE 出站与 DNAT 端口映射，容器间互访实测通过）；compose 子集（多容器编排，depends_on 拓扑排序，三容器联动验收通过）"],
   ["2026-11-08", "V1.4", "1.0.0", "M3 镜像生态完成：新增 build 命令（Dockerfile 子集：FROM/COPY/ADD/ENV/WORKDIR/CMD/ENTRYPOINT/USER/LABEL/EXPOSE/ARG，产物共享内容寻址存储）、push 支持推送到外部 Registry（v2 上传会话 + push scope 鉴权）；信创打包产出 deb/rpm（amd64/arm64），loong64 待 sqlite 升级"],
   ["2026-11-07", "V1.3", "1.0.0", "M2 网络与资源（第一批）：-v 卷挂载（VM 内绑定挂载，卷源目录自动创建）、-p 端口发布（宿主→vsock 复用通道→容器，VM 内 host 网络模式）、load/save 命令别名与 -i 短参数、start/stop 幂等；实验项：宿主访问容器端口的复用通道最后一环（guest 侧 Accept 唤醒）待续"],
