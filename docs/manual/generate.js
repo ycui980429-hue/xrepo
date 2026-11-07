@@ -566,6 +566,35 @@ bodyChildren.push(...code([
   "xrepo logs -f web-01        # 等价 docker logs -f",
 ]));
 
+// ── 第 5.4 多容器编排（compose） ──
+bodyChildren.push(h2("5.4 多容器编排（compose）"));
+bodyChildren.push(body("用 compose 文件一次启动多个联动容器，对标 docker compose 的核心子集。支持 image、command、environment、ports、volumes、depends_on、restart、working_dir、user、container_name；depends_on 按拓扑顺序启动（存在循环依赖会明确报错），down 逆序删除。build、networks、labels、healthcheck、deploy 等键暂不支持，遇到会明确报错而非静默忽略。"));
+bodyChildren.push(...code([
+  "# 启动编排（项目名用于容器名前缀，默认取当前目录名）",
+  "xrepo compose up -f docker-compose.yml -p demo",
+  "",
+  "# 输出按依赖顺序：",
+  "#   [启动] db      → demo-db（running）",
+  "#   [启动] cache   → demo-cache（running）",
+  "#   [启动] web     → demo-web（running）",
+  "",
+  "# 停止并删除项目全部容器（逆序：后启动的先删）",
+  "xrepo compose down -p demo",
+]));
+bodyChildren.push(tableCaption("表 5-4 compose 文件支持的键"));
+bodyChildren.push(bizTable(["键", "说明", "示例"], [22, 44, 34], [
+  ["image", "镜像引用（必填）", "alpine:3.19"],
+  ["container_name", "显式容器名（默认 项目名-服务名）", "demo-web"],
+  ["command", "启动命令（数组或字符串）", "[\"/bin/sh\", \"-c\", \"echo hi\"]"],
+  ["environment", "环境变量列表", "ROLE=web"],
+  ["ports", "端口映射", "8080:80"],
+  ["volumes", "目录挂载", "/data:/data:ro"],
+  ["depends_on", "依赖服务（拓扑排序依据）", "db"],
+  ["restart", "重启策略", "unless-stopped"],
+  ["working_dir / user", "工作目录 / 运行用户", "/app / 1000:1000"],
+]));
+bodyChildren.push(callout("网络", "compose 中的服务默认接入 xrepo0 网桥，容器间可用对方容器名所在网段的 IP 互访；端口映射由 nftables 下发。"));
+
 // ── 第 6 章 系统运维 ──
 bodyChildren.push(h1("6. 系统运维"));
 bodyChildren.push(tableCaption("表 6-1 运维命令"));
@@ -762,6 +791,7 @@ bodyChildren.push(bizTable(["命令", "用途"], [36, 64], [
   ["xrepo container unpause（unpause）", "恢复容器"],
   ["xrepo container rm", "删除容器"],
   ["xrepo exec", "在容器内执行命令"],
+  ["xrepo compose up/down", "多容器编排（compose 子集）"],
 ]));
 bodyChildren.push(tableCaption("表 13-4 系统运维"));
 bodyChildren.push(bizTable(["命令", "用途"], [36, 64], [
@@ -796,6 +826,7 @@ bodyChildren.push(numbered("maint-steps", "在 Word 或 WPS 中打开核对目�
 bodyChildren.push(h2("14.3 版本记录"));
 bodyChildren.push(tableCaption("表 14-2 版本记录"));
 bodyChildren.push(bizTable(["日期", "文档版本", "xrepo 版本", "变更摘要"], [16, 14, 16, 54], [
+  ["2026-11-08", "V1.5", "1.0.0", "M2/M6 网络与编排：自研 bridge 网络（xrepo0 网桥 + 每容器 veth + IP 分配 + nftables MASQUERADE 出站与 DNAT 端口映射，容器间互访实测通过）；compose 子集（多容器编排，depends_on 拓扑排序，三容器联动验收通过）"],
   ["2026-11-08", "V1.4", "1.0.0", "M3 镜像生态完成：新增 build 命令（Dockerfile 子集：FROM/COPY/ADD/ENV/WORKDIR/CMD/ENTRYPOINT/USER/LABEL/EXPOSE/ARG，产物共享内容寻址存储）、push 支持推送到外部 Registry（v2 上传会话 + push scope 鉴权）；信创打包产出 deb/rpm（amd64/arm64），loong64 待 sqlite 升级"],
   ["2026-11-07", "V1.3", "1.0.0", "M2 网络与资源（第一批）：-v 卷挂载（VM 内绑定挂载，卷源目录自动创建）、-p 端口发布（宿主→vsock 复用通道→容器，VM 内 host 网络模式）、load/save 命令别名与 -i 短参数、start/stop 幂等；实验项：宿主访问容器端口的复用通道最后一环（guest 侧 Accept 唤醒）待续"],
   ["2026-11-07", "V1.2", "1.0.0", "镜像拉取升级为多源容错（官方直连 + 内置公共镜像源自动切换，--mirror 可钉死私有代理）；容器运行全面打通：macOS 服务端启用内嵌虚拟机驱动（xrepo serve 直接部署容器）、镜像经虚拟机直连通道流入虚拟机、run 命令支持 Docker 风格尾部命令（run 镜像 -- 命令 参数）、start/stop 幂等语义对标 Docker"],
