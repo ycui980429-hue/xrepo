@@ -1,0 +1,12 @@
+{
+  "name": "xrepo-manual",
+  "version": "1.0.0",
+  "description": "xrepo 操作手册 Word 文档生成脚本（命令变更时修改 generate.js 后重新运行）",
+  "private": true,
+  "scripts": {
+    "generate": "node generate.js ../xrepo-操作手册.docx"
+  },
+  "dependencies": {
+    "docx": "^9.15.2"
+  }
+}

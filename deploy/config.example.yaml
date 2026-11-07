@@ -1,0 +1,117 @@
+# xrepo 服务端配置示例
+#
+# 加载优先级（后者覆盖前者）：
+#   1. 内置默认值
+#   2. 本文件
+#   3. 环境变量（XREPO_ 前缀，段与字段用双下划线分隔，如 XREPO_SERVER__PORT）
+#   4. 命令行参数
+#
+# 所有路径建议使用绝对路径，避免因工作目录变化导致数据错位。
+
+server:
+  # 监听地址。0.0.0.0 表示监听所有网卡；内网部署建议绑定具体内网地址。
+  host: 0.0.0.0
+  # 监听端口。
+  port: 9090
+  # 读超时（秒）。镜像上传为大流量长连接，建议不小于 60。
+  readTimeoutSeconds: 60
+  # 写超时（秒）。大镜像层下载可能持续数分钟，建议不小于 900。
+  writeTimeoutSeconds: 900
+  # 空闲连接超时（秒）。
+  idleTimeoutSeconds: 120
+  # 单次请求体上限（MB）。导入大镜像归档时需要按最大镜像体积设置。
+  maxUploadSizeMb: 4096
+  # 对外暴露的仓库地址（含端口），CLI 与 Web 控制台展示时使用。
+  registryHost: 127.0.0.1:9090
+  # 可信反向代理地址列表。部署在 Nginx 之后时填写代理地址，以便正确记录客户端 IP。
+  trustedProxies:
+    - 127.0.0.1
+
+database:
+  # 元数据驱动，当前仅支持 sqlite（纯 Go 实现，免 CGO，可静态交叉编译）。
+  driver: sqlite
+  # 数据库文件路径。建议放在独立数据盘。
+  path: /var/lib/xrepo/xrepo.db
+  # 最大连接数。SQLite 写并发有限，建议 4 左右配合 WAL 模式。
+  maxOpenConns: 4
+  # 写锁等待时间（毫秒）。
+  busyTimeoutMs: 5000
+  # 启动时自动建表，升级版本时保持开启。
+  autoMigrate: true
+
+storage:
+  # 存储驱动，当前仅支持 local（本地内容寻址目录，兼容 OCI Layout 结构）。
+  driver: local
+  # 数据根目录，内部结构：blobs/ tmp/ archive/。
+  rootDir: /var/lib/xrepo/storage
+  # 导入导出临时目录，留空表示 <rootDir>/tmp。
+  tempDir: ""
+  # 归档存放目录，留空表示 <rootDir>/archive。
+  archiveDir: ""
+  # 单个数据块体积上限（MB）。
+  maxBlobSizeMb: 8192
+  # 落盘后是否 fsync。机械盘可设为 false 提升吞吐，但断电可能丢数据。
+  fsync: true
+
+auth:
+  # 令牌签名密钥，必须至少 32 位。生产环境请使用 openssl rand -hex 48 生成。
+  # 修改该值会使所有已签发令牌立即失效。
+  jwtSecret: "请替换为至少32位的随机字符串0123456789abcdef"
+  # 令牌有效期（分钟），默认 720（12 小时）。
+  tokenTtlMinutes: 720
+  # 初始化管理员用户名，仅在数据库无任何用户时生效。
+  adminUsername: admin
+  # 初始化管理员密码，首次登录后请立即修改。
+  adminPassword: "Xrepo@123456"
+  # 是否允许匿名拉取公开仓库。信创内网建议保持 false，仅授权访问。
+  allowAnonymousPull: false
+  # 连续登录失败次数阈值，达到后临时锁定账号；0 表示不限制。
+  loginFailLimit: 5
+  # 账号锁定时长（分钟）。
+  loginLockMinutes: 15
+
+log:
+  # 日志级别：debug / info / warn / error。
+  level: info
+  # 输出格式：json（便于采集）/ text（便于人工排查）。
+  format: json
+  # 输出目标：stdout / stderr / 文件绝对路径。
+  output: stdout
+
+task:
+  # 是否启用定时垃圾回收。单机部署建议开启。
+  gcCronEnabled: true
+  # 垃圾回收 cron 表达式（分 时 日 月 周），默认每天凌晨 3 点。
+  gcCronExpr: "0 3 * * *"
+  # 无引用数据块的保留小时数，避免误删正在上传的层。
+  gcRetainHours: 24
+  # 试运行：只统计不删除。首次上线建议先开启观察一轮。
+  gcDryRun: false
+
+# 容器运行时配置
+#
+# 说明：xrepo 自身不内置运行时，通过 Engine API 对接宿主机已有的
+# Docker / Podman。未安装或未启动时镜像仓库功能不受影响，
+# 仅容器部署不可用；可用 xrepo doctor 自检环境。
+runtime:
+  # 驱动：docker（兼容 Podman API）/ none（仅镜像仓库）。
+  driver: docker
+  # 运行时端点，留空自动探测标准 socket 路径。
+  # 支持 unix:///var/run/docker.sock 与 tcp://127.0.0.1:2375。
+  endpoint: ""
+  # 单次调用运行时的请求超时（秒）。
+  requestTimeoutSeconds: 30
+  # 拉取镜像的超时（分钟）。
+  pullTimeoutMinutes: 30
+  # 未指定时的默认 CPU 上限（核数），0 表示不限制。
+  defaultCpuLimit: 0
+  # 未指定时的默认内存上限（MB），0 表示不限制。
+  defaultMemoryLimitMb: 0
+  # 是否允许限制容器可写层大小。
+  # 该能力要求 overlay2 + xfs（挂载选项 prjquota）或 devicemapper，
+  # 不支持时会明确报错而非静默忽略。可用 xrepo doctor 确认。
+  allowDiskLimit: true
+  # 未指定时的默认重启策略：no / on-failure / always / unless-stopped。
+  defaultRestartPolicy: no
+  # 单实例最多管理的容器数，0 表示不限制。
+  maxContainers: 0

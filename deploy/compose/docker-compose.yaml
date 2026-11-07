@@ -1,0 +1,57 @@
+# xrepo Docker Compose 部署
+#
+# 适用场景：已具备 Docker / Podman 环境，希望以容器方式运行镜像仓库。
+#
+# 使用步骤：
+#   1. 修改下方 JWT_SECRET 与 ADMIN_PASSWORD 环境变量；
+#   2. docker compose up -d
+#   3. 浏览器访问 http://<主机IP>:9090
+#
+# 说明：本项目本身是「镜像仓库」，运行在容器里属于自举场景，
+#      因此镜像需要从其他渠道（离线 tar、内网构建）导入，见 deploy/compose/README.md。
+
+services:
+  xrepo:
+    image: xrepo/xrepo:1.0.0
+    container_name: xrepo
+    restart: unless-stopped
+    ports:
+      - "9090:9090"
+    environment:
+      # 令牌签名密钥，请替换为 openssl rand -hex 48 生成的随机值。
+      # 修改后所有已签发令牌立即失效。
+      XREPO_AUTH__JWTSECRET: "请替换为至少32位的随机密钥0123456789abcdef"
+      # 初始化管理员密码，仅在数据库为空时生效。
+      XREPO_AUTH__ADMINPASSWORD: "Xrepo@123456"
+      XREPO_AUTH__ADMINUSERNAME: admin
+      # 对外暴露的仓库地址，影响 Web 控制台展示的命令示例。
+      XREPO_SERVER__REGISTRYHOST: "127.0.0.1:9090"
+      # 日志输出到标准输出，由容器运行时采集。
+      XREPO_LOG__OUTPUT: stdout
+      XREPO_LOG__FORMAT: json
+    volumes:
+      # 数据卷：镜像层、元数据与归档文件。务必挂载到持久化存储。
+      - xrepo-data:/var/lib/xrepo
+      # 配置文件按需挂载（也可全部使用环境变量）。
+      # - ./config.yaml:/etc/xrepo/config.yaml:ro
+    healthcheck:
+      test: ["CMD", "xrepo", "version"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    # 资源限制：按实际镜像规模调整。
+    deploy:
+      resources:
+        limits:
+          cpus: "4"
+          memory: 4G
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "5"
+
+volumes:
+  xrepo-data:
+    driver: local

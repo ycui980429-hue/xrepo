@@ -1,0 +1,24 @@
+# xrepo Helm Chart
+#
+# 部署到已有 K8s 集群：
+#   helm install xrepo deploy/helm/xrepo -n xrepo --create-namespace \
+#     --set auth.jwtSecret=$(openssl rand -hex 48) \
+#     --set auth.adminPassword='YourStrongPassword'
+#
+# 信创集群适配：
+#   - 通过 nodeSelector / tolerations 指定飞腾、鲲鹏节点；
+#   - 镜像需预先导入集群节点（ctr -n k8s.io images import），见 values.yaml 说明。
+
+apiVersion: v2
+name: xrepo
+description: 信创离线容器镜像仓库
+type: application
+version: 1.0.0
+appVersion: "1.0.0"
+keywords:
+  - registry
+  - oci
+  - container
+  - xinchuang
+maintainers:
+  - name: xrepo maintainers

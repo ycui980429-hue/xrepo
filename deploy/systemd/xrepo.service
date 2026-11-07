@@ -1,0 +1,56 @@
+[Unit]
+Description=xrepo 信创容器镜像仓库
+Documentation=https://github.com/xrepo/xrepo
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+
+# 运行用户与组：由离线安装脚本创建，遵循最小权限原则。
+User=xrepo
+Group=xrepo
+
+# 单一静态二进制，无需额外解释器或运行时。
+ExecStart=/usr/local/bin/xrepo serve --config /etc/xrepo/config.yaml
+Restart=on-failure
+RestartSec=5s
+
+# 优雅停止：服务收到 SIGTERM 后会等待在途请求完成（最长 30 秒）。
+KillSignal=SIGTERM
+TimeoutStopSec=40
+
+# 数据目录：镜像层、SQLite 元数据与导入导出归档。
+# systemd 会自动创建该目录并属主为运行用户。
+StateDirectory=xrepo
+StateDirectoryMode=0750
+WorkingDirectory=/var/lib/xrepo
+
+# 日志交由 journald 采集，便于统一检索。
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=xrepo
+
+# 安全加固：限制写权限与提权能力，适配等保三级的进程保护要求。
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/xrepo
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+LockPersonality=true
+MemoryDenyWriteExecute=false
+RestrictRealtime=true
+SystemCallArchitectures=native
+
+# 文件描述符与进程数限制（大镜像并发拉取场景）。
+LimitNOFILE=65535
+LimitNPROC=4096
+
+[Install]
+WantedBy=multi-user.target

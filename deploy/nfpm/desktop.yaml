@@ -1,0 +1,57 @@
+# xrepo 桌面版系统包构建配置
+#
+# 与 CLI 版（nfpm.yaml）的区别：
+#   - 安装的是 GUI 可执行文件并创建应用菜单项；
+#   - 依赖 WebKit/GTK 运行库（桌面版用系统 WebView 渲染界面）；
+#   - 不需要 systemd 单元，也不创建系统用户，数据存放在用户目录。
+#
+# 构建：
+#   ARCH=amd64 VERSION=1.0.0 nfpm package -f deploy/nfpm/desktop.yaml -p deb -t dist/desktop/
+
+name: xrepo-desktop
+arch: ${ARCH}
+platform: linux
+version: ${VERSION}
+section: utils
+priority: optional
+maintainer: xrepo maintainers <maintainers@xrepo.local>
+description: |
+  xrepo 镜像仓库桌面客户端（信创离线容器镜像仓库）。
+
+  一体化桌面应用：内置镜像仓库服务与图形界面，双击即用，
+  支持 docker save / OCI Layout 归档导入导出、镜像推送拉取、
+  容器部署与资源限制（CPU / 内存 / 磁盘 / 端口）。
+vendor: xrepo
+homepage: https://github.com/xrepo/xrepo
+license: Apache-2.0
+
+# 桌面版依赖系统 WebKit 渲染界面。
+overrides:
+  deb:
+    depends:
+      - libwebkit2gtk-4.0-37
+      - libgtk-3-0
+  rpm:
+    depends:
+      - webkit2gtk3
+      - gtk3
+
+contents:
+  - src: dist/desktop/xrepo-desktop-linux-${ARCH}
+    dst: /opt/xrepo-desktop/xrepo-desktop
+    file_info:
+      mode: 0755
+
+  - src: dist/desktop/xrepo-desktop.desktop
+    dst: /usr/share/applications/xrepo-desktop.desktop
+    file_info:
+      mode: 0644
+
+  - src: deploy/nfpm/desktop-README.txt
+    dst: /opt/xrepo-desktop/README.txt
+    file_info:
+      mode: 0644
+
+scripts:
+  postinstall: deploy/nfpm/scripts/desktop-postinstall.sh
+  postremove: deploy/nfpm/scripts/desktop-postremove.sh

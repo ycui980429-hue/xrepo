@@ -1,0 +1,100 @@
+# xrepo 系统包构建配置（nfpm）
+#
+# 用于生成 deb（麒麟 / 统信 / Debian / Ubuntu）与 rpm（openEuler / CentOS / 龙蜥）。
+#
+# 构建步骤：
+#   1. brew install nfpm 或 go install github.com/goreleaser/nfpm/v2/cmd/nfpm@latest
+#   2. ./scripts/build.sh linux
+#   3. ARCH=amd64 nfpm package -f deploy/nfpm/nfpm.yaml -p deb -t dist/
+#      ARCH=amd64 nfpm package -f deploy/nfpm/nfpm.yaml -p rpm -t dist/
+#
+# 包安装后的行为：
+#   - 自动创建 xrepo 系统用户；
+#   - 安装 systemd 单元并尝试启动；
+#   - 若配置文件不存在则写入模板并生成随机密钥。
+
+name: xrepo
+arch: ${ARCH}
+platform: linux
+version: ${VERSION}
+section: admin
+priority: optional
+maintainer: xrepo maintainers <maintainers@xrepo.local>
+description: |
+  信创环境离线容器镜像仓库。
+
+  支持 docker save / OCI Image Layout 归档的导入导出、
+  OCI Distribution V2 协议推送拉取、内容寻址去重存储、
+  引用计数垃圾回收与操作审计，适用于完全离线的内网环境。
+vendor: xrepo
+homepage: https://github.com/xrepo/xrepo
+license: Apache-2.0
+
+# 依赖：仅需基础系统命令，无运行时库依赖（二进制静态链接）。
+# 麒麟 / 统信均已内置 systemd 与 shadow-utils。
+depends:
+  - systemd
+
+contents:
+  # 主程序
+  - src: dist/xrepo-linux-${ARCH}
+    dst: /usr/local/bin/xrepo
+    file_info:
+      mode: 0755
+
+  # systemd 单元
+  - src: deploy/systemd/xrepo.service
+    dst: /lib/systemd/system/xrepo.service
+    file_info:
+      mode: 0644
+
+  # 配置模板（作为示例放置，不覆盖用户已有配置）
+  - src: deploy/config.example.yaml
+    dst: /etc/xrepo/config.example.yaml
+    file_info:
+      mode: 0640
+
+  # 内置控制台
+  - src: web
+    dst: /opt/xrepo/web
+    type: tree
+    file_info:
+      mode: 0644
+
+  # 文档
+  - src: README.md
+    dst: /usr/share/doc/xrepo/README.md
+    file_info:
+      mode: 0644
+  - src: docs/API.md
+    dst: /usr/share/doc/xrepo/API.md
+    file_info:
+      mode: 0644
+  - src: docs/DEPLOY.md
+    dst: /usr/share/doc/xrepo/DEPLOY.md
+    file_info:
+      mode: 0644
+
+  # 数据目录（由包管理器创建并设置属主）
+  - dst: /var/lib/xrepo
+    type: dir
+    file_info:
+      mode: 0750
+      owner: xrepo
+      group: xrepo
+
+  # 配置目录
+  - dst: /etc/xrepo
+    type: dir
+    file_info:
+      mode: 0750
+
+scripts:
+  # 安装前：创建系统用户与组。
+  preinstall: deploy/nfpm/scripts/preinstall.sh
+  # 安装后：初始化配置、重载 systemd。
+  postinstall: deploy/nfpm/scripts/postinstall.sh
+  # 卸载前：停止服务。
+  preremove: deploy/nfpm/scripts/preremove.sh
+  # 卸载后：重载 systemd，保留数据目录。
+  postremove: deploy/nfpm/scripts/postremove.sh

@@ -1,0 +1,22 @@
+# xrepo PVC：镜像数据持久化
+#
+# 说明：镜像层体积通常较大，建议使用高性能块存储或本地 SSD。
+#      多副本部署需 ReadWriteMany 存储，当前版本推荐单副本。
+
+{{- if and .Values.persistence.enabled (not .Values.persistence.existingClaim) }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "xrepo.fullname" . }}
+  labels:
+    {{- include "xrepo.labels" . | nindent 4 }}
+spec:
+  accessModes:
+    - {{ .Values.persistence.accessMode }}
+  {{- if .Values.persistence.storageClass }}
+  storageClassName: {{ .Values.persistence.storageClass }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.persistence.size }}
+{{- end }}

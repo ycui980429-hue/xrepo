@@ -1,0 +1,2554 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>xrepo 信创容器镜像仓库</title>
+  <style>
+    /*
+     * 视觉设计说明（原生桌面应用风格，非网页风格）：
+     *
+     * 与网页设计的关键差异：
+     *   1. 密度：行高 24px、控件 26px，信息密度接近 VS Code / Finder 级别；
+     *   2. 无阴影无大圆角：用 1px 分隔线与背景色差表达层次，圆角统一 3px；
+     *   3. 工具栏化：操作入口集中在顶部工具栏，而不是散落在页面中的大按钮；
+     *   4. 等宽数字与路径：表格数据、摘要、端口用等宽字体，便于竖向比对；
+     *   5. 中性色为主：只在状态与主操作上使用彩色，避免大面积色块；
+     *   6. 键盘与右键：支持快捷键与上下文菜单，符合桌面操作直觉。
+     */
+
+    :root {
+      /* 中性色阶：桌面应用的骨架色 */
+      --bg-app: #ecedef;
+      --bg-content: #ffffff;
+      --bg-sidebar: #2b2f36;
+      --bg-sidebar-hover: #363b44;
+      --bg-toolbar: #f7f8f9;
+      --bg-row-hover: #f2f6fd;
+      --bg-row-selected: #dce8fb;
+      --bg-statusbar: #f0f1f3;
+
+      --border: #d8dade;
+      --border-strong: #c2c5cb;
+
+      --text: #1c1f23;
+      --text-secondary: #5f666e;
+      --text-tertiary: #8b9198;
+      --text-sidebar: #c4c9d1;
+      --text-sidebar-active: #ffffff;
+
+      /* 语义色：克制使用 */
+      --accent: #0a64c8;
+      --accent-hover: #0857ae;
+      --success: #1a7f4b;
+      --warning: #a86200;
+      --danger: #c02b2b;
+
+      /* 尺寸：桌面级紧凑密度 */
+      --radius: 3px;
+      --row-height: 24px;
+      --control-height: 26px;
+      --toolbar-height: 34px;
+      --titlebar-height: 38px;
+      --statusbar-height: 22px;
+      --sidebar-width: 196px;
+
+      /* 字体：UI 用系统字体，数据用等宽 */
+      --font-ui: "PingFang SC", "Microsoft YaHei", "Source Han Sans CN",
+                 "Noto Sans CJK SC", -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-mono: "SF Mono", "JetBrains Mono", Menlo, Consolas,
+                   "Liberation Mono", monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%;
+      overflow: hidden;
+    }
+
+    body {
+      font-family: var(--font-ui);
+      font-size: 12px;
+      line-height: 1.45;
+      color: var(--text);
+      background: var(--bg-app);
+      -webkit-font-smoothing: antialiased;
+      /* 禁用网页式文本选择，模拟原生应用；输入框单独放开 */
+      user-select: none;
+      cursor: default;
+    }
+
+    input, textarea, select { user-select: text; }
+
+    /* ---------------- 应用骨架 ---------------- */
+    .app-shell {
+      display: none;
+      height: 100vh;
+      overflow: hidden;
+    }
+    .app-shell.visible { display: flex; }
+
+    /* ---------------- 侧边栏 ---------------- */
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      width: var(--sidebar-width);
+      flex-shrink: 0;
+      background: var(--bg-sidebar);
+      border-right: 1px solid #1f2329;
+    }
+
+    .sidebar-brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      height: var(--titlebar-height);
+      flex-shrink: 0;
+      padding: 0 12px;
+      border-bottom: 1px solid #1f2329;
+    }
+
+    .brand-mark {
+      display: grid;
+      place-items: center;
+      width: 20px;
+      height: 20px;
+      flex-shrink: 0;
+      font-size: 10px;
+      font-weight: 700;
+      color: #fff;
+      background: var(--accent);
+      border-radius: 3px;
+    }
+
+    .brand-text { min-width: 0; }
+    .brand-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: #eef0f3;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .brand-sub { font-size: 10px; color: #7b828d; white-space: nowrap; }
+
+    .sidebar-nav {
+      flex: 1;
+      padding: 6px 0;
+      overflow-y: auto;
+    }
+
+    /* 分组标题：原生应用的侧栏惯例 */
+    .nav-section {
+      padding: 8px 12px 4px;
+      font-size: 10px;
+      font-weight: 600;
+      color: #6d7480;
+      letter-spacing: 0.04em;
+    }
+
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      height: 28px;
+      padding: 0 12px;
+      font-size: 12px;
+      font-family: inherit;
+      color: var(--text-sidebar);
+      text-align: left;
+      background: transparent;
+      border: none;
+      border-left: 2px solid transparent;
+      cursor: default;
+    }
+
+    .nav-item:hover { background: var(--bg-sidebar-hover); }
+
+    .nav-item.active {
+      background: var(--bg-sidebar-hover);
+      border-left-color: var(--accent);
+      color: var(--text-sidebar-active);
+      font-weight: 500;
+    }
+
+    .nav-icon {
+      width: 14px;
+      font-size: 11px;
+      text-align: center;
+      opacity: 0.85;
+    }
+
+    .nav-count {
+      margin-left: auto;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: #7b828d;
+    }
+
+    .sidebar-foot {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      height: 26px;
+      flex-shrink: 0;
+      padding: 0 12px;
+      font-size: 10px;
+      color: #7b828d;
+      border-top: 1px solid #1f2329;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+
+    .runtime-dot {
+      width: 6px;
+      height: 6px;
+      flex-shrink: 0;
+      border-radius: 50%;
+      background: #6b7280;
+    }
+    .runtime-dot.ok { background: #2fa360; }
+    .runtime-dot.warn { background: #c8860d; }
+    .runtime-dot.error { background: #cf3d3d; }
+
+    /* ---------------- 主区域 ---------------- */
+    .main-area {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      background: var(--bg-content);
+    }
+
+    /* 标题栏：与应用窗口标题呼应 */
+    .titlebar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: var(--titlebar-height);
+      flex-shrink: 0;
+      padding: 0 14px;
+      background: var(--bg-toolbar);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .titlebar-left { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+
+    .page-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+      white-space: nowrap;
+    }
+
+    .page-subtitle {
+      font-size: 11px;
+      color: var(--text-tertiary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .titlebar-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 11px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+
+    .service-badge {
+      padding: 1px 6px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--text-secondary);
+      background: #eceef0;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+    }
+
+    /* 工具栏：操作入口集中地，取代页面内大按钮 */
+    .toolbar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      height: var(--toolbar-height);
+      flex-shrink: 0;
+      padding: 0 8px;
+      background: var(--bg-toolbar);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .toolbar-sep {
+      width: 1px;
+      height: 16px;
+      margin: 0 4px;
+      background: var(--border);
+    }
+
+    .toolbar-spacer { flex: 1; }
+
+    .content {
+      flex: 1;
+      min-height: 0;
+      overflow: auto;
+      background: var(--bg-content);
+    }
+
+    /* ---------------- 控件：原生感 ---------------- */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      height: var(--control-height);
+      padding: 0 10px;
+      font-size: 12px;
+      font-family: inherit;
+      color: var(--text);
+      background: linear-gradient(#fdfdfe, #f2f3f5);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius);
+      cursor: default;
+      white-space: nowrap;
+    }
+
+    .btn:hover { background: linear-gradient(#f7f9fb, #eaecf0); }
+    .btn:active { background: #e4e7eb; }
+    .btn:disabled { opacity: 0.45; cursor: default; }
+
+    /* 主按钮：使用强调色，但保持紧凑 */
+    .btn-primary {
+      color: #fff;
+      background: linear-gradient(#1a70d4, var(--accent));
+      border-color: #0a5bb5;
+    }
+    .btn-primary:hover { background: linear-gradient(#1668c9, var(--accent-hover)); }
+
+    .btn-danger { color: var(--danger); }
+    .btn-danger:hover { background: linear-gradient(#fdf4f4, #faebeb); }
+
+    .btn-icon {
+      width: var(--control-height);
+      padding: 0;
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+
+    /* 工具条内的小按钮 */
+    .btn-tool {
+      height: 24px;
+      padding: 0 8px;
+      font-size: 11px;
+      background: transparent;
+      border-color: transparent;
+    }
+    .btn-tool:hover { background: #e8eaed; border-color: var(--border); }
+
+    /* 输入框 */
+    .field { margin-bottom: 12px; }
+
+    .field label {
+      display: block;
+      margin-bottom: 4px;
+      font-size: 11px;
+      color: var(--text-secondary);
+    }
+
+    .field input,
+    .field select,
+    .field textarea {
+      width: 100%;
+      height: var(--control-height);
+      padding: 0 8px;
+      font-size: 12px;
+      font-family: inherit;
+      color: var(--text);
+      background: #fff;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius);
+      outline: none;
+    }
+
+    .field textarea {
+      height: auto;
+      padding: 6px 8px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      line-height: 1.6;
+      resize: vertical;
+    }
+
+    .field input:focus,
+    .field select:focus,
+    .field textarea:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(10, 100, 200, 0.14);
+    }
+
+    /* 工具栏内的搜索框 */
+    .search-box {
+      display: flex;
+      align-items: center;
+      height: 24px;
+      padding: 0 8px;
+      background: #fff;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius);
+    }
+
+    .search-box:focus-within {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(10, 100, 200, 0.14);
+    }
+
+    .search-box input {
+      width: 180px;
+      height: 22px;
+      font-size: 12px;
+      font-family: inherit;
+      color: var(--text);
+      background: transparent;
+      border: none;
+      outline: none;
+    }
+
+    .search-box input::placeholder { color: var(--text-tertiary); }
+
+    /* ---------------- 表格：主数据视图 ---------------- */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+
+    thead th {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      height: 26px;
+      padding: 0 10px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      text-align: left;
+      white-space: nowrap;
+      background: linear-gradient(#fbfbfc, #f3f4f6);
+      border-bottom: 1px solid var(--border-strong);
+      border-right: 1px solid var(--border);
+    }
+
+    thead th:last-child { border-right: none; }
+
+    tbody td {
+      height: var(--row-height);
+      padding: 0 10px;
+      color: var(--text);
+      border-bottom: 1px solid #eef0f2;
+      border-right: 1px solid #f4f5f7;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 320px;
+    }
+
+    tbody td:last-child { border-right: none; }
+
+    tbody tr:hover { background: var(--bg-row-hover); }
+    tbody tr.selected { background: var(--bg-row-selected); }
+    tbody tr.clickable { cursor: default; }
+
+    /* 等宽数据列：路径、摘要、端口、数值 */
+    .mono {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .num { text-align: right; font-variant-numeric: tabular-nums; }
+
+    /* 状态标签：小尺寸、低饱和度 */
+    .badge {
+      display: inline-block;
+      padding: 0 5px;
+      font-size: 10px;
+      line-height: 15px;
+      color: var(--text-secondary);
+      background: #eef0f2;
+      border: 1px solid #e2e5e8;
+      border-radius: 2px;
+      white-space: nowrap;
+    }
+
+    .badge-ok { color: var(--success); background: #eaf5ee; border-color: #cfe7d9; }
+    .badge-warn { color: var(--warning); background: #fdf4e7; border-color: #f0e0c4; }
+    .badge-error { color: var(--danger); background: #fceeee; border-color: #f2d5d5; }
+    .badge-accent { color: var(--accent); background: #e9f1fb; border-color: #cfe0f4; }
+
+    /* 表格内操作：图标式紧凑按钮 */
+    .row-actions {
+      display: flex;
+      gap: 2px;
+      opacity: 0;
+    }
+
+    tbody tr:hover .row-actions { opacity: 1; }
+
+    .row-btn {
+      height: 18px;
+      padding: 0 5px;
+      font-size: 10px;
+      font-family: inherit;
+      color: var(--text-secondary);
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 2px;
+      cursor: default;
+    }
+
+    .row-btn:hover { background: #fff; border-color: var(--border-strong); color: var(--text); }
+    .row-btn.danger:hover { color: var(--danger); border-color: #e8c4c4; }
+
+    /* 空状态：克制，不使用大插画 */
+    .empty {
+      padding: 40px 20px;
+      font-size: 12px;
+      color: var(--text-tertiary);
+      text-align: center;
+    }
+
+    /* ---------------- 统计：状态栏式紧凑展示，非大卡片 ---------------- */
+    .stat-strip {
+      display: flex;
+      gap: 0;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg-toolbar);
+    }
+
+    .stat-item {
+      flex: 1;
+      min-width: 0;
+      padding: 7px 12px;
+      border-right: 1px solid var(--border);
+    }
+
+    .stat-item:last-child { border-right: none; }
+
+    .stat-label {
+      font-size: 10px;
+      color: var(--text-tertiary);
+      white-space: nowrap;
+    }
+
+    .stat-value {
+      margin-top: 1px;
+      font-family: var(--font-mono);
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    /* ---------------- 面板：分隔线而非卡片 ---------------- */
+    .panel {
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-content);
+    }
+
+    .panel + .panel { border-top: 1px solid var(--border); }
+
+    .panel-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      height: 28px;
+      flex-shrink: 0;
+      padding: 0 10px;
+      background: #f5f6f8;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .panel-head h2 {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      letter-spacing: 0.02em;
+    }
+
+    .panel-tools {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-left: auto;
+    }
+
+    .panel-body { padding: 12px 14px; }
+
+    /* ---------------- 状态栏 ---------------- */
+    .statusbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: var(--statusbar-height);
+      flex-shrink: 0;
+      padding: 0 10px;
+      font-size: 10px;
+      color: var(--text-secondary);
+      background: var(--bg-statusbar);
+      border-top: 1px solid var(--border-strong);
+    }
+
+    .status-right { display: flex; align-items: center; gap: 10px; }
+    .status-sep { color: var(--border-strong); }
+    .status-value { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+    /* ---------------- 视图切换 ---------------- */
+    .view { display: none; }
+    .view.visible { display: block; }
+
+    /* ---------------- 右键菜单 ---------------- */
+    .context-menu {
+      position: fixed;
+      z-index: 300;
+      min-width: 170px;
+      padding: 3px 0;
+      font-size: 12px;
+      background: #fff;
+      border: 1px solid var(--border-strong);
+      border-radius: 4px;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16);
+      display: none;
+    }
+
+    .context-menu.visible { display: block; }
+
+    .context-item {
+      padding: 4px 14px;
+      color: var(--text);
+      cursor: default;
+      white-space: nowrap;
+    }
+
+    .context-item:hover { background: var(--accent); color: #fff; }
+    .context-item.disabled { color: var(--text-tertiary); pointer-events: none; }
+    .context-item.danger:hover { background: var(--danger); }
+    .context-sep { height: 1px; margin: 3px 0; background: var(--border); }
+
+    /* ---------------- 对话框：紧凑 ---------------- */
+    .modal-mask {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(20, 24, 30, 0.32);
+      z-index: 200;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+
+    .modal-mask.visible { display: flex; }
+
+    .modal {
+      width: 100%;
+      max-width: 460px;
+      background: var(--bg-content);
+      border: 1px solid var(--border-strong);
+      border-radius: 5px;
+      box-shadow: 0 10px 34px rgba(0, 0, 0, 0.22);
+      max-height: 88vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 32px;
+      flex-shrink: 0;
+      padding: 0 12px;
+      background: var(--bg-toolbar);
+      border-bottom: 1px solid var(--border);
+      border-radius: 5px 5px 0 0;
+    }
+
+    .modal-head h3 { font-size: 12px; font-weight: 600; }
+
+    .modal-close {
+      width: 20px;
+      height: 20px;
+      font-size: 14px;
+      line-height: 1;
+      color: var(--text-secondary);
+      background: none;
+      border: none;
+      border-radius: 2px;
+      cursor: default;
+    }
+
+    .modal-close:hover { background: #e2e5e9; }
+
+    .modal-body { padding: 14px; overflow-y: auto; }
+
+    .modal-foot {
+      display: flex;
+      justify-content: flex-end;
+      gap: 6px;
+      padding: 10px 12px;
+      flex-shrink: 0;
+      background: var(--bg-toolbar);
+      border-top: 1px solid var(--border);
+      border-radius: 0 0 5px 5px;
+    }
+
+    /* ---------------- 提示条 ---------------- */
+    .toast-stack {
+      position: fixed;
+      bottom: 30px;
+      right: 14px;
+      z-index: 400;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .toast {
+      min-width: 220px;
+      max-width: 360px;
+      padding: 7px 12px;
+      font-size: 11px;
+      color: var(--text);
+      background: #fff;
+      border: 1px solid var(--border-strong);
+      border-left: 3px solid var(--accent);
+      border-radius: var(--radius);
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.12);
+    }
+
+    .toast.error { border-left-color: var(--danger); }
+    .toast.success { border-left-color: var(--success); }
+
+    /* ---------------- 代码块 ---------------- */
+    .code-block {
+      padding: 8px 10px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      line-height: 1.65;
+      color: #d6dae0;
+      background: #23272e;
+      border-radius: var(--radius);
+      overflow-x: auto;
+      white-space: pre-wrap;
+      word-break: break-all;
+      user-select: text;
+    }
+
+    .hint {
+      font-size: 11px;
+      line-height: 1.6;
+      color: var(--text-tertiary);
+    }
+
+    /* 元信息列表：紧凑两列 */
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 8px 20px;
+    }
+
+    .meta-item { min-width: 0; }
+    .meta-label { font-size: 10px; color: var(--text-tertiary); }
+    .meta-value {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text);
+      word-break: break-all;
+      user-select: text;
+    }
+
+    /* 进度条 */
+    .progress {
+      width: 100%;
+      height: 3px;
+      background: #e6e8eb;
+      border-radius: 2px;
+      overflow: hidden;
+    }
+
+    .progress-bar {
+      height: 100%;
+      background: var(--accent);
+      transition: width 0.25s ease;
+    }
+
+    /* 窄窗口：侧栏收为图标条 */
+    @media (max-width: 860px) {
+      .sidebar { width: 44px; }
+      .brand-text, .nav-section, .nav-item span:not(.nav-icon),
+      .nav-count, .sidebar-foot span { display: none; }
+      .sidebar-brand, .sidebar-foot { justify-content: center; padding: 0; }
+      .nav-item { justify-content: center; padding: 0; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- 主应用 -->
+<div class="app-shell" id="appShell">
+  <!-- 侧边导航：桌面软件的常规布局，替代顶部标签页 -->
+  <aside class="sidebar">
+    <div class="sidebar-brand">
+      <span class="brand-mark">XR</span>
+      <div class="brand-text">
+        <div class="brand-title">xrepo 镜像仓库</div>
+        <div class="brand-sub">信创离线容器镜像管理</div>
+      </div>
+    </div>
+
+    <nav class="sidebar-nav">
+      <div class="nav-section">资源</div>
+      <button class="nav-item active" data-view="repositories">
+        <span class="nav-icon">▤</span><span>镜像仓库</span>
+        <span class="nav-count" id="navRepoCount"></span>
+      </button>
+      <button class="nav-item" data-view="containers">
+        <span class="nav-icon">▣</span><span>容器</span>
+        <span class="nav-count" id="navContainerCount"></span>
+      </button>
+
+      <div class="nav-section">数据</div>
+      <button class="nav-item" data-view="import">
+        <span class="nav-icon">⇅</span><span>导入导出</span>
+      </button>
+      <button class="nav-item" data-view="ops">
+        <span class="nav-icon">⚙</span><span>存储运维</span>
+      </button>
+
+      <div class="nav-section">管理</div>
+      <button class="nav-item" data-view="users">
+        <span class="nav-icon">◉</span><span>用户</span>
+      </button>
+      <button class="nav-item" data-view="audit">
+        <span class="nav-icon">☰</span><span>审计日志</span>
+      </button>
+    </nav>
+
+    <div class="sidebar-foot">
+      <div class="runtime-dot" id="runtimeDot"></div>
+      <span id="runtimeFootText">检测运行时…</span>
+    </div>
+  </aside>
+
+  <!-- 主内容区 -->
+  <div class="main-area">
+    <header class="titlebar">
+      <div class="titlebar-left">
+        <h1 class="page-title" id="pageTitle">镜像仓库</h1>
+        <span class="page-subtitle" id="pageSubtitle"></span>
+      </div>
+      <div class="titlebar-right">
+        <span class="service-badge" id="serviceAddr">—</span>
+        <span id="userLabel"></span>
+      </div>
+    </header>
+
+    <!-- 工具栏：每页的操作入口集中于此，随视图切换 -->
+    <div class="toolbar" id="toolbar"></div>
+
+    <main class="content">
+
+    <!-- 仓库视图 -->
+    <section class="view visible" id="view-repositories">
+      <div class="stat-strip" id="statStrip"></div>
+      <div class="panel">
+        <div id="repoTableHost">
+          <div class="empty">加载中…</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 容器视图 -->
+    <section class="view" id="view-containers">
+      <!-- 运行时状态：单行提示带，非卡片 -->
+      <div class="panel" id="runtimeBannerPanel">
+        <div class="panel-body" style="padding:8px 10px;" id="runtimeBanner">
+          <span class="hint">正在检测容器运行时…</span>
+        </div>
+      </div>
+      <div class="panel">
+        <div id="containerTableHost">
+          <div class="empty">加载中…</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 导入导出视图 -->
+    <section class="view" id="view-import">
+      <div class="panel">
+        <div class="panel-head"><h2>导入镜像归档</h2></div>
+        <div class="panel-body">
+          <p class="hint" style="margin-bottom: 14px;">
+            支持 <span class="mono">docker save</span> 产物（.tar）、OCI Image Layout、以及 xrepo 导出的归档。
+            大文件建议使用 <span class="mono">xrepo import</span> 命令，支持断点与大包传输。
+          </p>
+          <div class="field">
+            <label for="importFile">归档文件</label>
+            <input id="importFile" type="file" accept=".tar,.gz,.tgz">
+          </div>
+          <div class="field">
+            <label for="importNamespace">目标命名空间（可选，留空沿用归档内名称）</label>
+            <input id="importNamespace" type="text" placeholder="如 production">
+          </div>
+          <div class="field">
+            <label>
+              <input id="importOverwrite" type="checkbox" style="width:auto;margin-right:6px;">
+              覆盖已存在的同名标签
+            </label>
+          </div>
+          <button class="btn" id="importButton">开始导入</button>
+          <div class="progress" style="margin-top: 14px;" id="importProgress" hidden>
+            <div class="progress-bar" style="width: 0%;"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head"><h2>服务端归档</h2></div>
+        <div id="archiveHost"><div class="empty">加载中…</div></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2>命令行对照</h2>
+        </div>
+        <div class="panel-body">
+          <p class="hint" style="margin-bottom: 8px;">在需要搬运镜像的机器上安装 xrepo 客户端后执行：</p>
+          <div class="code-block" id="cliCommands"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 用户视图 -->
+    <section class="view" id="view-users">
+      <div class="panel">
+        <div id="userTableHost">
+          <div class="empty">加载中…</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 审计日志视图 -->
+    <section class="view" id="view-audit">
+      <div class="panel">
+        <div id="auditTableHost">
+          <div class="empty">加载中…</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 运维视图 -->
+    <section class="view" id="view-ops">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>存储与垃圾回收</h2>
+        </div>
+        <div class="panel-body" id="opsStats">加载中…</div>
+      </div>
+    </section>
+    </main>
+
+    <footer class="statusbar">
+      <span id="statusLeft">就绪</span>
+      <span class="status-right">
+        <span id="statusContainers">容器 —</span>
+        <span class="status-sep">·</span>
+        <span id="statusStorage">存储 —</span>
+      </span>
+    </footer>
+  </div>
+</div>
+
+<!-- 新建仓库弹窗 -->
+<div class="modal-mask" id="repoModal">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>新建仓库</h3>
+      <button class="modal-close" data-close="repoModal">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="field">
+        <label for="repoName">仓库名</label>
+        <input id="repoName" type="text" placeholder="如 nginx 或 teamA/api">
+      </div>
+      <div class="field">
+        <label for="repoDesc">描述</label>
+        <input id="repoDesc" type="text" placeholder="选填">
+      </div>
+      <div class="field">
+        <label for="repoVisibility">可见性</label>
+        <select id="repoVisibility">
+          <option value="private">私有（仅授权用户）</option>
+          <option value="public">公开（允许匿名拉取）</option>
+        </select>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-secondary" data-close="repoModal">取消</button>
+      <button class="btn" id="submitRepoButton">创建</button>
+    </div>
+  </div>
+</div>
+
+<!-- 仓库详情弹窗 -->
+<div class="modal-mask" id="tagModal">
+  <div class="modal" style="max-width: 720px;">
+    <div class="modal-head">
+      <h3 id="tagModalTitle">仓库详情</h3>
+      <button class="modal-close" data-close="tagModal">&times;</button>
+    </div>
+    <div class="modal-body" id="tagModalBody"></div>
+  </div>
+</div>
+
+<!-- 部署容器弹窗 -->
+<div class="modal-mask" id="deployModal">
+  <div class="modal" style="max-width: 620px;">
+    <div class="modal-head">
+      <h3>部署容器</h3>
+      <button class="modal-close" data-close="deployModal">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="field">
+        <label for="deployImage">镜像</label>
+        <input id="deployImage" type="text" placeholder="如 library/nginx:1.25">
+      </div>
+      <div class="field">
+        <label for="deployName">容器名（留空自动生成）</label>
+        <input id="deployName" type="text" placeholder="如 web-01">
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+        <div class="field">
+          <label for="deployCpu">CPU 上限（核）</label>
+          <input id="deployCpu" type="number" step="0.5" min="0" placeholder="0 表示不限制">
+        </div>
+        <div class="field">
+          <label for="deployMemory">内存上限（MB）</label>
+          <input id="deployMemory" type="number" step="64" min="0" placeholder="0 表示不限制">
+        </div>
+        <div class="field">
+          <label for="deployDisk">磁盘上限（MB）</label>
+          <input id="deployDisk" type="number" step="256" min="0" placeholder="0 表示不限制">
+        </div>
+        <div class="field">
+          <label for="deployPids">进程数上限</label>
+          <input id="deployPids" type="number" step="10" min="0" placeholder="0 表示不限制">
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="deployPorts">端口映射（每行一条，格式 宿主机:容器，如 8080:80）</label>
+        <textarea id="deployPorts" rows="2" placeholder="8080:80"></textarea>
+      </div>
+      <div class="field">
+        <label for="deployEnv">环境变量（每行一条，格式 KEY=VALUE）</label>
+        <textarea id="deployEnv" rows="2" placeholder="TZ=Asia/Shanghai"></textarea>
+      </div>
+      <div class="field">
+        <label for="deployRestart">重启策略</label>
+        <select id="deployRestart">
+          <option value="no">不自动重启</option>
+          <option value="unless-stopped">除非手动停止（推荐）</option>
+          <option value="always">总是重启</option>
+          <option value="on-failure">失败时重启</option>
+        </select>
+      </div>
+      <p class="hint" id="diskLimitHint"></p>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-secondary" data-close="deployModal">取消</button>
+      <button class="btn" id="submitDeployButton">部署并启动</button>
+    </div>
+  </div>
+</div>
+
+<!-- 新建用户弹窗 -->
+<div class="modal-mask" id="userModal">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>新建用户</h3>
+      <button class="modal-close" data-close="userModal">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="field">
+        <label for="newUsername">用户名</label>
+        <input id="newUsername" type="text" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="newPassword">初始密码（至少 8 位）</label>
+        <input id="newPassword" type="password" autocomplete="new-password">
+      </div>
+      <div class="field">
+        <label for="newDisplayName">显示名</label>
+        <input id="newDisplayName" type="text">
+      </div>
+      <div class="field">
+        <label for="newRole">角色</label>
+        <select id="newRole">
+          <option value="developer">开发者（可推送）</option>
+          <option value="reader">只读用户（仅拉取）</option>
+          <option value="admin">管理员</option>
+        </select>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-secondary" data-close="userModal">取消</button>
+      <button class="btn" id="submitUserButton">创建</button>
+    </div>
+  </div>
+</div>
+
+<div class="context-menu" id="contextMenu"></div>
+<div class="toast-stack" id="toastStack"></div>
+
+<script>
+/**
+ * xrepo 控制台前端逻辑。
+ *
+ * 设计约束：
+ *   - 单文件、零外部依赖，适配完全离线的信创内网；
+ *   - 不使用 ES module / 构建工具，直接以经典脚本运行，兼容旧版浏览器内核；
+ *   - 所有请求统一走 /api/v1，令牌保存在 sessionStorage（关闭标签页即失效）。
+ */
+(function () {
+  'use strict';
+
+  // ---------------------------------------------------------------- 状态与工具
+  var state = {
+    token: sessionStorage.getItem('xrepo.token') || '',
+    user: null,
+    repositories: [],
+    containers: [],
+    registryHost: location.host,
+    runtimeEnabled: false,
+    runtimeConfigured: false,
+    runtimeInfo: null,
+    refreshTimer: null
+  };
+
+  /** 简易 DOM 选择器。 */
+  function $(id) { return document.getElementById(id); }
+
+  /**
+   * 安全绑定事件：元素不存在时静默跳过。
+   *
+   * 必要性：部分控件由工具栏动态创建（随视图切换重建），
+   * 初始化时可能尚不存在。直接调用 addEventListener 会抛 TypeError，
+   * 导致整个初始化链路中断（表现为界面永远停在「加载中」）。
+   */
+  function on(id, event, handler) {
+    var el = typeof id === 'string' ? $(id) : id;
+    if (el && el.addEventListener) {
+      el.addEventListener(event, handler);
+    }
+  }
+
+  /** HTML 转义，防止镜像名等数据注入。 */
+  function escapeHtml(value) {
+    return String(value === null || value === undefined ? '' : value)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  /** 字节数格式化为易读体积。 */
+  function formatBytes(size) {
+    var value = Number(size) || 0;
+    if (value < 1024) { return value + ' B'; }
+    var units = ['KB', 'MB', 'GB', 'TB', 'PB'];
+    var index = -1;
+    do {
+      value = value / 1024;
+      index += 1;
+    } while (value >= 1024 && index < units.length - 1);
+    return value.toFixed(2) + ' ' + units[index];
+  }
+
+  /** 时间格式化为本地可读字符串。 */
+  function formatTime(raw) {
+    if (!raw) { return '—'; }
+    var date = new Date(raw);
+    if (isNaN(date.getTime())) { return '—'; }
+    var pad = function (n) { return n < 10 ? '0' + n : String(n); };
+    return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate()) +
+      ' ' + pad(date.getHours()) + ':' + pad(date.getMinutes());
+  }
+
+  /** 显示提示消息。 */
+  function toast(message, type) {
+    var stack = $('toastStack');
+    var node = document.createElement('div');
+    node.className = 'toast' + (type ? ' ' + type : '');
+    node.textContent = message;
+    stack.appendChild(node);
+    setTimeout(function () {
+      if (node.parentNode) { node.parentNode.removeChild(node); }
+    }, 3600);
+  }
+
+  /**
+   * 统一 API 请求。
+   *
+   * 自动附带令牌、解析统一响应体，并在 code != 0 时抛出业务错误，
+   * 使调用方只需处理成功分支。
+   */
+  function api(path, options) {
+    var opts = options || {};
+    var headers = { 'Accept': 'application/json' };
+    if (state.token) { headers['Authorization'] = 'Bearer ' + state.token; }
+    if (opts.json !== undefined) {
+      headers['Content-Type'] = 'application/json';
+      opts.body = JSON.stringify(opts.json);
+    }
+
+    return fetch('/api/v1' + path, {
+      method: opts.method || 'GET',
+      headers: headers,
+      body: opts.body
+    }).then(function (response) {
+      return response.json().catch(function () {
+        return { code: -1, message: '服务端返回非 JSON 内容（HTTP ' + response.status + '）' };
+      });
+    }).then(function (body) {
+      if (body.code === 10002) {
+        // 免登录模式下不应出现：说明服务端未启用本机会话。
+        throw new Error('未获得访问授权，请确认服务端已启用本机免登录模式');
+      }
+      if (body.code !== 0) {
+        throw new Error(body.message || ('请求失败（code=' + body.code + '）'));
+      }
+      return body.data;
+    });
+  }
+
+  // ---------------------------------------------------------------- 会话
+  /**
+   * 建立会话。
+   *
+   * 设计说明：服务端在「本机免登录」模式下会把所有请求视为已认证的
+   * 本机管理员，因此前端无需登录页，直接拉取身份并进入主界面。
+   * 若服务端未开启该模式（例如浏览器访问服务器部署版），
+   * 会自动回落到登录页逻辑（见 ensureSession 的失败分支）。
+   */
+  function ensureSession() {
+    return api('/auth/profile').then(function (user) {
+      state.user = user;
+      return user;
+    });
+  }
+
+  /** 进入主界面并加载数据。 */
+  function enterApp() {
+    $('appShell').classList.add('visible');
+    var roleSuffix = state.user && state.user.role
+      ? (state.user.role === 'admin' ? '本机管理员' : roleLabel(state.user.role))
+      : '本机模式';
+    $('userLabel').textContent = (state.user ? state.user.username : '') + '（' + roleSuffix + '）';
+
+    var cliEl = $('cliCommands');
+    if (cliEl) cliEl.textContent =
+      '# 本机免登录模式下，CLI 可直接访问（无需 login）\n' +
+      'export XREPO_HOST=http://' + state.registryHost + '\n\n' +
+      '# 导入 docker save 产物\n' +
+      'xrepo import -f nginx.tar --server $XREPO_HOST\n\n' +
+      '# 导出为 docker load 兼容格式\n' +
+      'xrepo export library/nginx:1.25 -f nginx.tar --format docker-archive --server $XREPO_HOST\n\n' +
+      '# 部署容器并限制资源\n' +
+      'xrepo container run library/nginx:1.25 --name web-01 \\\n' +
+      '  --port 8080:80 --cpu 2 --memory 1024 --server $XREPO_HOST\n\n' +
+      '# 查看仓库与容器\n' +
+      'xrepo ls --server $XREPO_HOST\n' +
+      'xrepo container ls --server $XREPO_HOST';
+
+    $('serviceAddr').textContent = location.host;
+    switchView('repositories');
+
+    loadSummary();
+    loadRepositories();
+    loadContainers();
+    if (state.user && state.user.role === 'admin') {
+      loadUsers();
+      loadAudit();
+      loadOpsStats();
+    }
+  }
+
+  /** 角色中文名。 */
+  function roleLabel(role) {
+    var map = { admin: '管理员', developer: '开发者', reader: '只读' };
+    return map[role] || role;
+  }
+
+  // ---------------------------------------------------------------- 概览与仓库
+  /** 加载概览统计。 */
+  function loadSummary() {
+    api('/dashboard/summary').then(function (data) {
+      state.registryHost = data.registryHost || location.host;
+      renderStatStrip(data);
+      $('navRepoCount').textContent = data.repositoryCount > 0 ? String(data.repositoryCount) : '';
+      updateStatusBar(data, null);
+    }).catch(function (error) {
+      toast(error.message, 'error');
+    });
+  }
+
+  /** 加载仓库列表。 */
+  function loadRepositories() {
+    var keyword = readSearchValue('repoSearch');
+    var path = '/repositories?page=1&pageSize=100';
+    if (keyword) { path += '&keyword=' + encodeURIComponent(keyword); }
+
+    api(path).then(function (data) {
+      state.repositories = data.items || [];
+      renderRepositories();
+      // 仓库变化后同步刷新容器页的镜像下拉。
+      if (state.runtimeEnabled) { loadImageOptions(); }
+    }).catch(function (error) {
+      $('repoTableHost').innerHTML = '<div class="empty">' + escapeHtml(error.message) + '</div>';
+    });
+  }
+
+  /** 渲染仓库表格。 */
+  function renderRepositories() {
+    if (!state.repositories.length) {
+      $('repoTableHost').innerHTML = '<div class="empty">暂无仓库。可点击「新建仓库」，或用 xrepo import 导入镜像。</div>';
+      return;
+    }
+
+    var rows = state.repositories.map(function (repo) {
+      var visibility = repo.visibility === 'public'
+        ? '<span class="badge badge-accent">公开</span>'
+        : '<span class="badge">私有</span>';
+      return '<tr class="clickable" data-repo="' + escapeHtml(repo.name) + '">' +
+        '<td class="mono">' + escapeHtml(repo.name) + '</td>' +
+        '<td>' + visibility + '</td>' +
+        '<td class="num">' + escapeHtml(repo.tagsCount) + '</td>' +
+        '<td class="num">' + escapeHtml(formatBytes(repo.sizeBytes)) + '</td>' +
+        '<td class="num">' + escapeHtml(repo.pullCount) + '</td>' +
+        '<td class="mono">' + escapeHtml(formatTime(repo.updatedAt)) + '</td>' +
+        '<td>' +
+          '<div class="row-actions">' +
+            '<button class="row-btn repo-open" data-repo="' + escapeHtml(repo.name) + '">标签</button>' +
+            '<button class="row-btn danger repo-remove" data-repo="' + escapeHtml(repo.name) + '">删除</button>' +
+          '</div>' +
+        '</td>' +
+        '</tr>';
+    }).join('');
+
+    $('repoTableHost').innerHTML =
+      '<table><thead><tr><th style="width:32%">仓库名</th><th style="width:8%">可见性</th>' +
+      '<th class="num" style="width:8%">标签</th><th class="num" style="width:12%">占用</th>' +
+      '<th class="num" style="width:10%">拉取</th><th style="width:16%">更新时间</th>' +
+      '<th style="width:14%"></th></tr></thead><tbody>' + rows + '</tbody></table>';
+  }
+
+  /** 打开仓库详情（标签列表）。 */
+  function openRepository(name) {
+    $('tagModalTitle').textContent = name;
+    $('tagModalBody').innerHTML = '<div class="empty">加载中…</div>';
+    $('tagModal').classList.add('visible');
+
+    api('/repositories/' + name + '/tags?page=1&pageSize=100').then(function (data) {
+      var tags = data.items || [];
+      var usage =
+        '<div class="code-block">xrepo ls ' + escapeHtml(name) + '\n' +
+        'xrepo pull ' + escapeHtml(name) + ':' + escapeHtml(tags.length ? tags[0].name : 'latest') +
+        ' -f image.tar</div>';
+
+      if (!tags.length) {
+        $('tagModalBody').innerHTML = usage + '<div class="empty">该仓库暂无标签</div>';
+        return;
+      }
+
+      var rows = tags.map(function (tag) {
+        return '<tr>' +
+          '<td class="mono">' + escapeHtml(tag.name) + '</td>' +
+          '<td class="mono">' + escapeHtml(tag.platform || '—') + '</td>' +
+          '<td>' + escapeHtml(formatBytes(tag.sizeBytes)) + '</td>' +
+          '<td class="mono" title="' + escapeHtml(tag.digest) + '">' +
+            escapeHtml(String(tag.digest).slice(0, 19)) + '</td>' +
+          '<td>' + escapeHtml(tag.pushedBy || '—') + '</td>' +
+          '<td><button class="btn btn-danger btn-sm delete-tag" data-repo="' +
+            escapeHtml(name) + '" data-tag="' + escapeHtml(tag.name) + '">删除</button></td>' +
+          '</tr>';
+      }).join('');
+
+      $('tagModalBody').innerHTML = usage +
+        '<table style="margin-top:14px;"><thead><tr><th>标签</th><th>平台</th><th>体积</th>' +
+        '<th>摘要</th><th>推送人</th><th>操作</th></tr></thead><tbody>' + rows + '</tbody></table>';
+    }).catch(function (error) {
+      $('tagModalBody').innerHTML = '<div class="empty">' + escapeHtml(error.message) + '</div>';
+    });
+  }
+
+  // ---------------------------------------------------------------- 容器
+  /** 加载运行时能力与容器列表。 */
+  function loadContainers() {
+    api('/runtime/info').then(function (data) {
+      state.runtimeInfo = data.info || null;
+      // 「已启用」不等于「可用」：服务端连不上运行时（未启动 docker）时
+      // 仍会返回 enabled=true，但 info.version 为空。只有真正连通才算可用。
+      state.runtimeEnabled = !!data.enabled && !!(state.runtimeInfo && state.runtimeInfo.version);
+      state.runtimeConfigured = !!data.enabled;
+      renderRuntimeBanner();
+      loadContainerList();
+      loadImageOptions();
+    }).catch(function (error) {
+      $('runtimeBanner').innerHTML =
+        '<div class="empty">运行时检测失败：' + escapeHtml(error.message) + '</div>';
+    });
+  }
+
+  /** 渲染运行时状态横幅。 */
+  function renderRuntimeBanner() {
+    var host = $('runtimeBanner');
+    var info = state.runtimeInfo || {};
+
+    if (!state.runtimeEnabled) {
+      if ($('deployContainerButton')) { $('deployContainerButton').disabled = true; }
+      updateRuntimeIndicator(false, null);
+
+      // 区分两种不可用：未配置 vs 配置了但连不上。
+      if (!state.runtimeConfigured) {
+        host.innerHTML =
+          '<div class="empty">容器功能未启用。' +
+          'Linux 上请在配置中设置 <code>runtime.driver: native</code>（自研引擎，无需 Docker）；' +
+          'macOS 桌面版暂不内置容器引擎，可通过 CLI 连接 Linux 上的 xrepo 使用。</div>';
+        return;
+      }
+
+      var reason = (state.runtimeInfo && state.runtimeInfo.diskLimitHint) || '';
+      host.innerHTML =
+        '<div class="empty">' +
+        '<p style="margin-bottom:10px;">已配置容器运行时，但当前连接不上。</p>' +
+        '<p class="hint" style="margin-bottom:10px;">请确认运行时已启动：</p>' +
+        '<div class="code-block" style="text-align:left;display:inline-block;">' +
+        '# Linux（自研引擎，无需 Docker）\n' +
+        'xrepo serve --config /etc/xrepo/config.yaml\n\n' +
+        '# 或检查 Docker（如使用 docker 驱动）\n' +
+        'systemctl status docker</div>' +
+        '</div>';
+      return;
+    }
+
+    if ($('deployContainerButton')) { $('deployContainerButton').disabled = false; }
+    updateRuntimeIndicator(true, info);
+
+    // 磁盘配额能力决定是否允许填写磁盘上限。
+    var diskOk = !!info.diskLimitSupported;
+    var diskHint = '';
+    if (diskOk) {
+      diskHint = '宿主机存储驱动支持容器磁盘限制。';
+    } else {
+      diskHint = '当前宿主不支持磁盘限制：' + escapeHtml(info.diskLimitHint || '原因未知') +
+        '。填写磁盘上限将导致部署失败。';
+      $('diskLimitHint').textContent = diskHint;
+    }
+
+    var badge = diskOk
+      ? '<span class="badge badge-success">支持磁盘限制</span>'
+      : '<span class="badge badge-failure">不支持磁盘限制</span>';
+
+    host.innerHTML =
+      '<dl class="meta-list" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr));">' +
+      '<div><dt>运行时</dt><dd>' + escapeHtml((info.driver || '') + ' ' + (info.version || '')) + '</dd></div>' +
+      '<div><dt>宿主环境</dt><dd>' + escapeHtml((info.os || '') + ' ' + (info.architecture || '')) +
+        '，' + escapeHtml(String(info.ncpu || 0)) + ' 核</dd></div>' +
+      '<div><dt>存储驱动</dt><dd>' + escapeHtml((info.storageDriver || '—') +
+        (info.storageBackingFs ? '（' + info.storageBackingFs + '）' : '')) + '</dd></div>' +
+      '<div><dt>磁盘限制</dt><dd>' + badge + '</dd></div>' +
+      '</dl>' +
+      (diskOk ? '' : '<p class="hint">' + escapeHtml(diskHint) + '</p>');
+  }
+
+  /**
+   * 更新运行时状态指示（侧边栏底部圆点 + 状态栏）。
+   *
+   * 设计意图：桌面软件应让用户随时看到关键依赖的健康状况，
+   * 而不是点进某一页才发现容器功能不可用。
+   */
+  function updateRuntimeIndicator(available, info) {
+    var dot = $('runtimeDot');
+    var text = $('runtimeFootText');
+    if (!dot || !text) { return; }
+
+    dot.className = 'runtime-dot';
+    if (!available) {
+      // 未配置为灰点，配置了但连不上为红点——用户能据此判断是配置问题还是环境问题。
+      dot.classList.add(state.runtimeConfigured ? 'error' : 'warn');
+      text.textContent = state.runtimeConfigured ? '运行时不可用' : '容器功能未启用';
+      return;
+    }
+
+    var diskOk = info && info.diskLimitSupported;
+    dot.classList.add(diskOk ? 'ok' : 'warn');
+    text.textContent = '运行时 ' + (info.driver || 'docker') + ' ' + info.version;
+  }
+
+  /** 更新底部状态栏。 */
+  function updateStatusBar(summary, containers) {
+    if (summary) {
+      $('statusStorage').textContent =
+        '存储 ' + formatBytes(summary.totalBytes) +
+        ' · ' + summary.repositoryCount + ' 个仓库';
+    }
+    if (typeof containers === 'number') {
+      $('statusContainers').textContent = '容器 ' + containers;
+    }
+  }
+
+  // ---------------------------------------------------------------- 工具栏与统计
+  /**
+   * 视图元信息：标题、副标题、工具栏按钮。
+   *
+   * 设计意图：桌面软件把「当前页能做什么」集中在一条工具栏里，
+   * 而不是让用户在多处寻找按钮。工具栏随视图切换整体替换。
+   */
+  var VIEW_META = {
+    repositories: {
+      title: '镜像仓库',
+      subtitle: '管理仓库、标签与镜像内容',
+      tools: [
+        { id: 'createRepoButton', label: '新建仓库', primary: true },
+        { sep: true },
+        { id: 'refreshReposButton', label: '刷新', tool: true }
+      ]
+    },
+    containers: {
+      title: '容器',
+      subtitle: '部署与运行容器',
+      tools: [
+        { id: 'deployContainerButton', label: '部署容器', primary: true },
+        { sep: true },
+        { id: 'refreshContainersButton', label: '刷新', tool: true }
+      ]
+    },
+    import: {
+      title: '导入导出',
+      subtitle: '离线镜像搬运与格式转换',
+      tools: [
+        { id: 'importButton', label: '导入归档', primary: true },
+        { sep: true },
+        { id: 'refreshArchiveButton', label: '刷新归档', tool: true }
+      ]
+    },
+    users: {
+      title: '用户',
+      subtitle: '账号与角色管理',
+      tools: [
+        { id: 'createUserButton', label: '新建用户', primary: true },
+        { sep: true },
+        { id: 'refreshUsersButton', label: '刷新', tool: true }
+      ]
+    },
+    audit: {
+      title: '审计日志',
+      subtitle: '操作留痕与追溯',
+      tools: [
+        { id: 'refreshAuditButton', label: '刷新', tool: true }
+      ]
+    },
+    ops: {
+      title: '存储运维',
+      subtitle: '容量管理与垃圾回收',
+      tools: [
+        { id: 'gcPreviewButton', label: '预演回收', tool: true },
+        { id: 'gcRunButton', label: '执行回收' },
+        { sep: true },
+        { id: 'refreshOpsButton', label: '刷新', tool: true }
+      ]
+    }
+  };
+
+  /**
+   * 渲染当前视图的工具栏。
+   *
+   * 按视图生成按钮，并立即绑定事件——因为工具栏 DOM 是动态重建的，
+   * 静态绑定会在切换后失效（这是之前版本的隐患）。
+   */
+  function renderToolbar(view) {
+    var toolbar = $('toolbar');
+    var meta = VIEW_META[view] || VIEW_META.repositories;
+    toolbar.innerHTML = '';
+
+    // 搜索框：仓库与容器页提供，位置固定在左侧，符合桌面软件习惯。
+    if (view === 'repositories' || view === 'containers') {
+      var box = document.createElement('div');
+      box.className = 'search-box';
+      var input = document.createElement('input');
+      input.type = 'search';
+      input.id = view === 'repositories' ? 'repoSearch' : 'ctSearch';
+      input.placeholder = view === 'repositories' ? '搜索仓库' : '搜索容器';
+      input.addEventListener('input', debounce(function () {
+        if (view === 'repositories') { loadRepositories(); } else { loadContainerList(); }
+      }, 280));
+      box.appendChild(input);
+      toolbar.appendChild(box);
+      toolbar.appendChild(makeSeparator());
+    }
+
+    meta.tools.forEach(function (tool) {
+      if (tool.sep) {
+        toolbar.appendChild(makeSeparator());
+        return;
+      }
+      var button = document.createElement('button');
+      button.className = 'btn' + (tool.primary ? ' btn-primary' : '') + (tool.tool ? ' btn-tool' : '');
+      button.textContent = tool.label;
+      button.id = tool.id;
+      toolbar.appendChild(button);
+    });
+
+    // 右侧信息：当前视图的补充说明
+    var spacer = document.createElement('div');
+    spacer.className = 'toolbar-spacer';
+    toolbar.appendChild(spacer);
+
+    bindToolbarActions(view);
+  }
+
+  /** 创建工具栏分隔符。 */
+  function makeSeparator() {
+    var sep = document.createElement('div');
+    sep.className = 'toolbar-sep';
+    return sep;
+  }
+
+  /** 绑定工具栏按钮事件（每次重建后调用）。 */
+  function bindToolbarActions(view) {
+    var bind = function (id, handler) {
+      var el = $(id);
+      if (el) { el.addEventListener('click', handler); }
+    };
+
+    switch (view) {
+      case 'repositories':
+        bind('createRepoButton', function () { $('repoModal').classList.add('visible'); });
+        bind('refreshReposButton', function () { loadRepositories(); loadSummary(); });
+        break;
+      case 'containers':
+        bind('deployContainerButton', function () {
+          var selected = $('ctImageSelect');
+          if (selected && selected.value) { $('deployImage').value = selected.value; }
+          $('deployModal').classList.add('visible');
+        });
+        bind('refreshContainersButton', function () { loadContainers(); });
+        break;
+      case 'import':
+        bind('importButton', handleImportSubmit);
+        bind('refreshArchiveButton', function () { loadArchives(); });
+        break;
+      case 'users':
+        bind('createUserButton', function () { $('userModal').classList.add('visible'); });
+        bind('refreshUsersButton', function () { loadUsers(); });
+        break;
+      case 'audit':
+        bind('refreshAuditButton', function () { loadAudit(); });
+        break;
+      case 'ops':
+        bind('gcPreviewButton', handleGcPreview);
+        bind('gcRunButton', handleGcRun);
+        bind('refreshOpsButton', function () { loadOpsStats(); });
+        break;
+    }
+  }
+
+  /** 缩短镜像引用：去掉 registry 前缀，表格更易读。 */
+  function shortImageRef(image) {
+    if (!image) { return '—'; }
+    var idx = image.indexOf('/');
+    if (idx > 0) {
+      var first = image.substring(0, idx);
+      if (first.indexOf('.') >= 0 || first.indexOf(':') >= 0 || first === 'localhost') {
+        return image.substring(idx + 1);
+      }
+    }
+    return image;
+  }
+
+  // ---------------------------------------------------------------- 右键菜单
+  /**
+   * 显示上下文菜单。
+   *
+   * 桌面软件的主要交互方式之一：在表格行上右键即可操作，
+   * 不必先把鼠标移到行尾去找按钮。
+   *
+   * items: [{ label, action, danger, disabled }] 或 { sep: true }
+   */
+  function showContextMenu(event, items) {
+    event.preventDefault();
+    hideContextMenu();
+
+    var menu = $('contextMenu');
+    menu.innerHTML = '';
+    items.forEach(function (item) {
+      if (item.sep) {
+        var sep = document.createElement('div');
+        sep.className = 'context-sep';
+        menu.appendChild(sep);
+        return;
+      }
+      var node = document.createElement('div');
+      node.className = 'context-item' + (item.danger ? ' danger' : '') +
+        (item.disabled ? ' disabled' : '');
+      node.textContent = item.label;
+      if (!item.disabled) {
+        node.addEventListener('click', function () {
+          hideContextMenu();
+          item.action();
+        });
+      }
+      menu.appendChild(node);
+    });
+
+    // 先显示再测量，确保不超出窗口边界。
+    menu.classList.add('visible');
+    var rect = menu.getBoundingClientRect();
+    var x = Math.min(event.clientX, window.innerWidth - rect.width - 6);
+    var y = Math.min(event.clientY, window.innerHeight - rect.height - 6);
+    menu.style.left = Math.max(4, x) + 'px';
+    menu.style.top = Math.max(4, y) + 'px';
+  }
+
+  /** 隐藏上下文菜单。 */
+  function hideContextMenu() {
+    var menu = $('contextMenu');
+    if (menu) { menu.classList.remove('visible'); }
+  }
+
+  /** 安全读取搜索框内容（搜索框由工具栏动态创建，可能不存在）。 */
+  function readSearchValue(id) {
+    var el = $(id);
+    return el && typeof el.value === 'string' ? el.value.trim() : '';
+  }
+
+  /** 防抖：避免输入时频繁请求。 */
+  function debounce(fn, wait) {
+    var timer = null;
+    return function () {
+      clearTimeout(timer);
+      timer = setTimeout(fn, wait);
+    };
+  }
+
+  /** 渲染统计条（紧凑单行，替代大卡片）。 */
+  function renderStatStrip(data) {
+    var items = [
+      { label: '仓库', value: String(data.repositoryCount || 0) },
+      { label: '镜像层', value: String(data.layerCount || 0) },
+      { label: '数据块', value: String(data.blobCount || 0) },
+      { label: '占用空间', value: formatBytes(data.totalBytes) }
+    ];
+    $('statStrip').innerHTML = items.map(function (item) {
+      return '<div class="stat-item">' +
+        '<div class="stat-label">' + escapeHtml(item.label) + '</div>' +
+        '<div class="stat-value">' + escapeHtml(item.value) + '</div>' +
+        '</div>';
+    }).join('');
+  }
+
+  /** 加载可选镜像（来自仓库标签）。 */
+  function loadImageOptions() {
+    var select = $('ctImageSelect');
+    if (!select) { return; }
+
+    // 仓库列表尚未就绪时先拉一次，避免首次进入容器页下拉为空。
+    var ensureRepos = state.repositories.length > 0
+      ? Promise.resolve(state.repositories)
+      : api('/repositories?page=1&pageSize=100').then(function (data) {
+          state.repositories = data.items || [];
+          return state.repositories;
+        });
+
+    ensureRepos.then(function (repos) {
+      select.innerHTML = '<option value="">选择镜像…</option>';
+      if (!repos.length) {
+        // 没有仓库时给出可操作提示，而不是一个空下拉。
+        var option = document.createElement('option');
+        option.value = '';
+        option.textContent = '（暂无镜像，请先导入）';
+        option.disabled = true;
+        select.appendChild(option);
+        return;
+      }
+
+      // 并行取各仓库标签，统一收集后再排序插入，避免顺序抖动。
+      var tasks = repos.map(function (repo) {
+        return api('/repositories/' + repo.name + '/tags?page=1&pageSize=100')
+          .then(function (tags) {
+            return (tags.items || []).map(function (tag) {
+              return repo.name + ':' + tag.name;
+            });
+          })
+          .catch(function () { return []; });
+      });
+
+      Promise.all(tasks).then(function (groups) {
+        var refs = [];
+        groups.forEach(function (group) { refs = refs.concat(group); });
+        refs.sort();
+
+        refs.forEach(function (ref) {
+          var option = document.createElement('option');
+          option.value = ref;
+          option.textContent = ref;
+          select.appendChild(option);
+        });
+      });
+    }).catch(function () { /* 静默失败，用户仍可手动填写镜像 */ });
+  }
+
+  /** 加载容器列表。 */
+  function loadContainerList() {
+    var keyword = readSearchValue('ctSearch');
+    var path = '/containers?page=1&pageSize=100';
+    if (keyword) { path += '&keyword=' + encodeURIComponent(keyword); }
+
+    api(path).then(function (data) {
+      state.containers = data.items || [];
+      renderContainers();
+      updateStatusBar(null, data.total || 0);
+    }).catch(function (error) {
+      $('containerTableHost').innerHTML =
+        '<div class="empty">' + escapeHtml(error.message) + '</div>';
+    });
+  }
+
+  /** 渲染容器表格。 */
+  function renderContainers() {
+    if (!state.containers.length) {
+      $('containerTableHost').innerHTML =
+        '<div class="empty">暂无容器。点击上方「部署」创建，或执行 <code>xrepo container run</code>。</div>';
+      return;
+    }
+
+    var rows = state.containers.map(function (item) {
+      var stateClass = item.state === 'running' ? 'badge-ok'
+        : (item.missing ? 'badge-error' : 'badge');
+      var limits = [];
+      limits.push('CPU ' + (item.limits.cpuLimit > 0 ? item.limits.cpuLimit + ' 核' : '不限'));
+      limits.push('内存 ' + (item.limits.memoryLimitMb > 0 ? formatMb(item.limits.memoryLimitMb) : '不限'));
+      limits.push('磁盘 ' + (item.limits.diskLimitMb > 0 ? formatMb(item.limits.diskLimitMb) : '不限'));
+
+      var ports = (item.ports || []).map(function (p) {
+        return p.hostPort ? (p.containerPort + '→' + p.hostPort) : ('暴露 ' + p.containerPort);
+      }).join(', ') || '—';
+
+      // 按状态提供可用操作，避免误点无效按钮。
+      var actions = [];
+      if (item.missing) {
+        actions.push('<button class="row-btn danger ct-act" data-name="' + escapeHtml(item.name) + '" data-act="rm">清理</button>');
+      } else if (item.state === 'running') {
+        actions.push('<button class="row-btn ct-act" data-name="' + escapeHtml(item.name) + '" data-act="stop">停止</button>');
+        actions.push('<button class="row-btn ct-act" data-name="' + escapeHtml(item.name) + '" data-act="restart">重启</button>');
+      } else {
+        actions.push('<button class="row-btn ct-act" data-name="' + escapeHtml(item.name) + '" data-act="start">启动</button>');
+      }
+      actions.push('<button class="row-btn ct-log" data-name="' + escapeHtml(item.name) + '">日志</button>');
+      if (!item.missing) {
+        actions.push('<button class="row-btn danger ct-act" data-name="' + escapeHtml(item.name) + '" data-act="rm">删除</button>');
+      }
+
+      return '<tr class="clickable" data-ct="' + escapeHtml(item.name) + '">' +
+        '<td class="mono">' + escapeHtml(item.name) + '</td>' +
+        '<td class="mono">' + escapeHtml(shortImageRef(item.image)) + '</td>' +
+        '<td><span class="badge ' + stateClass + '">' + escapeHtml(item.stateLabel) + '</span></td>' +
+        '<td class="mono">' + escapeHtml(limits.join(' / ')) + '</td>' +
+        '<td class="mono">' + escapeHtml(ports) + '</td>' +
+        '<td>' + escapeHtml(item.operator || '—') + '</td>' +
+        '<td><div class="row-actions">' + actions.join('') + '</div></td>' +
+        '</tr>';
+    }).join('');
+
+    $('containerTableHost').innerHTML =
+      '<table><thead><tr><th style="width:16%">名称</th><th style="width:24%">镜像</th>' +
+      '<th style="width:9%">状态</th><th style="width:20%">资源限制</th>' +
+      '<th style="width:11%">端口</th><th style="width:8%">部署人</th>' +
+      '<th style="width:12%"></th></tr></thead><tbody>' + rows + '</tbody></table>';
+  }
+
+  /** 格式化 MB 数值。 */
+  function formatMb(value) {
+    if (value >= 1024) { return (value / 1024).toFixed(1) + ' GB'; }
+    return value + ' MB';
+  }
+
+  // ---------------------------------------------------------------- 用户与审计
+  /** 加载用户列表。 */
+  function loadUsers() {
+    api('/users?page=1&pageSize=100').then(function (data) {
+      var users = data.items || [];
+      if (!users.length) {
+        $('userTableHost').innerHTML = '<div class="empty">暂无用户</div>';
+        return;
+      }
+      var rows = users.map(function (user) {
+        var roleBadge = user.role === 'admin'
+          ? '<span class="badge badge-admin">管理员</span>'
+          : '<span class="badge">' + escapeHtml(roleLabel(user.role)) + '</span>';
+        var status = user.enabled
+          ? '<span class="badge badge-success">启用</span>'
+          : '<span class="badge badge-failure">禁用</span>';
+        return '<tr>' +
+          '<td class="mono">' + escapeHtml(user.username) + '</td>' +
+          '<td>' + escapeHtml(user.displayName || '—') + '</td>' +
+          '<td>' + roleBadge + '</td>' +
+          '<td>' + status + '</td>' +
+          '<td>' + escapeHtml(formatTime(user.lastLoginAt)) + '</td>' +
+          '<td><button class="btn btn-danger btn-sm delete-user" data-id="' +
+            escapeHtml(user.id) + '" data-name="' + escapeHtml(user.username) + '">删除</button></td>' +
+          '</tr>';
+      }).join('');
+
+      $('userTableHost').innerHTML =
+        '<table><thead><tr><th style="width:18%">用户名</th><th style="width:24%">显示名</th>' +
+        '<th style="width:14%">角色</th><th style="width:10%">状态</th>' +
+        '<th style="width:22%">最近登录</th><th></th></tr></thead><tbody>' + rows + '</tbody></table>';
+    }).catch(function (error) {
+      $('userTableHost').innerHTML = '<div class="empty">' + escapeHtml(error.message) + '</div>';
+    });
+  }
+
+  /** 加载审计日志。 */
+  function loadAudit() {
+    api('/audit/logs?page=1&pageSize=50').then(function (data) {
+      var logs = data.items || [];
+      if (!logs.length) {
+        $('auditTableHost').innerHTML = '<div class="empty">暂无审计记录</div>';
+        return;
+      }
+      var rows = logs.map(function (log) {
+        var result = log.result === 'success'
+          ? '<span class="badge badge-ok">成功</span>'
+          : '<span class="badge badge-error">失败</span>';
+        return '<tr>' +
+          '<td class="mono">' + escapeHtml(formatTime(log.createdAt)) + '</td>' +
+          '<td class="mono">' + escapeHtml(log.username || '—') + '</td>' +
+          '<td class="mono">' + escapeHtml(log.action) + '</td>' +
+          '<td class="mono">' + escapeHtml(log.resource || '—') + '</td>' +
+          '<td>' + result + '</td>' +
+          '<td class="mono">' + escapeHtml(log.clientIp || '—') + '</td>' +
+          '</tr>';
+      }).join('');
+
+      $('auditTableHost').innerHTML =
+        '<table><thead><tr><th style="width:15%">时间</th><th style="width:11%">操作人</th>' +
+        '<th style="width:20%">动作</th><th style="width:30%">对象</th>' +
+        '<th style="width:9%">结果</th><th style="width:12%">来源 IP</th></tr></thead><tbody>' +
+        rows + '</tbody></table>';
+    }).catch(function (error) {
+      $('auditTableHost').innerHTML = '<div class="empty">' + escapeHtml(error.message) + '</div>';
+    });
+  }
+
+  /** 加载运维统计。 */
+  function loadOpsStats() {
+    api('/storage/stats').then(function (data) {
+      $('opsStats').innerHTML =
+        '<dl class="meta-list">' +
+        '<div><dt>数据目录</dt><dd class="mono">' + escapeHtml(data.rootDir) + '</dd></div>' +
+        '<div><dt>数据块数量</dt><dd>' + escapeHtml(data.blobCount) +
+          '（其中镜像层 ' + escapeHtml(data.layerCount) + '）</dd></div>' +
+        '<div><dt>已用空间</dt><dd>' + escapeHtml(formatBytes(data.totalBytes)) + '</dd></div>' +
+        '<div><dt>磁盘容量</dt><dd>' + escapeHtml(formatBytes(data.diskTotal)) +
+          '（可用 ' + escapeHtml(formatBytes(data.diskFree)) + '）</dd></div>' +
+        '</dl>';
+    }).catch(function (error) {
+      $('opsStats').innerHTML = '<div class="empty">' + escapeHtml(error.message) + '</div>';
+    });
+  }
+
+  // ---------------------------------------------------------------- 事件绑定
+  /** 视图标题映射，用于顶部标题栏与窗口标题。 */
+  var VIEW_TITLES = {
+    repositories: '镜像仓库',
+    containers: '容器',
+    import: '导入导出',
+    users: '用户',
+    audit: '审计日志',
+    ops: '运维'
+  };
+
+  /** 视图切换（侧边导航）。 */
+  function bindTabs() {
+    var items = document.querySelectorAll('.nav-item');
+    Array.prototype.forEach.call(items, function (item) {
+      item.addEventListener('click', function () {
+        switchView(item.dataset.view);
+      });
+    });
+  }
+
+  /** 切换到指定视图，同步导航高亮、标题与文档标题。 */
+  function switchView(name) {
+    var items = document.querySelectorAll('.nav-item');
+    Array.prototype.forEach.call(items, function (item) {
+      item.classList.toggle('active', item.dataset.view === name);
+    });
+
+    var views = document.querySelectorAll('.view');
+    Array.prototype.forEach.call(views, function (view) {
+      view.classList.remove('visible');
+    });
+    var target = $('view-' + name);
+    if (target) { target.classList.add('visible'); }
+
+    var meta = VIEW_META[name] || VIEW_META.repositories;
+    $('pageTitle').textContent = meta.title;
+    if ($('pageSubtitle')) { $('pageSubtitle').textContent = meta.subtitle || ''; }
+    // 桌面模式下窗口标题会跟随 document.title，形成原生软件的观感。
+    document.title = meta.title + ' · xrepo 镜像仓库';
+
+    // 工具栏随视图整体重建（不同页面操作不同）。
+    renderToolbar(name);
+
+    // 进入特定页面时刷新数据，保证状态实时。
+    if (name === 'containers') {
+      loadContainers();
+    } else if (name === 'import') {
+      loadArchives();
+    } else if (name === 'audit') {
+      loadAudit();
+    } else if (name === 'users') {
+      loadUsers();
+    } else if (name === 'ops') {
+      loadOpsStats();
+    }
+  }
+
+  /** 绑定全部交互事件。 */
+  function bindEvents() {
+
+    // 新建仓库（按钮由工具栏动态创建，这里只处理提交）。
+    on('submitRepoButton', 'click', function () {
+      var name = $('repoName').value.trim();
+      if (!name) {
+        toast('请填写仓库名', 'error');
+        return;
+      }
+      api('/repositories', {
+        method: 'POST',
+        json: {
+          name: name,
+          description: $('repoDesc').value.trim(),
+          visibility: $('repoVisibility').value
+        }
+      }).then(function () {
+        toast('仓库创建成功', 'success');
+        $('repoModal').classList.remove('visible');
+        $('repoName').value = '';
+        $('repoDesc').value = '';
+        loadRepositories();
+        loadSummary();
+      }).catch(function (error) {
+        toast(error.message, 'error');
+      });
+    });
+
+    // 仓库表格：行点击打开标签、行内按钮、右键菜单。
+    var repoHost = $('repoTableHost');
+
+    repoHost.addEventListener('click', function (event) {
+      var openBtn = event.target.closest('.repo-open');
+      var removeBtn = event.target.closest('.repo-remove');
+      if (openBtn) { openRepository(openBtn.dataset.repo); return; }
+      if (removeBtn) { confirmRemoveRepo(removeBtn.dataset.repo); return; }
+
+      var row = event.target.closest('tr[data-repo]');
+      if (row) { openRepository(row.dataset.repo); }
+    });
+
+    repoHost.addEventListener('contextmenu', function (event) {
+      var row = event.target.closest('tr[data-repo]');
+      if (!row) { return; }
+      var name = row.dataset.repo;
+      showContextMenu(event, [
+        { label: '查看标签', action: function () { openRepository(name); } },
+        { label: '复制仓库名', action: function () { copyText(name); } },
+        { sep: true },
+        { label: '删除仓库…', danger: true, action: function () { confirmRemoveRepo(name); } }
+      ]);
+    });
+
+    // 标签删除。
+    on('tagModalBody', 'click', function (event) {
+      var button = event.target.closest('.delete-tag');
+      if (!button) { return; }
+      var repoName = button.dataset.repo;
+      var tagName = button.dataset.tag;
+      if (!confirm('确认删除标签 ' + repoName + ':' + tagName + '？')) { return; }
+      api('/repositories/' + repoName + '/tags/' + tagName, { method: 'DELETE' }).then(function () {
+        toast('标签已删除', 'success');
+        openRepository(repoName);
+        loadRepositories();
+      }).catch(function (error) {
+        toast(error.message, 'error');
+      });
+    });
+
+    // 新建用户（按钮由工具栏动态创建，这里只处理提交）。
+    on('submitUserButton', 'click', function () {
+      var username = $('newUsername').value.trim();
+      var password = $('newPassword').value;
+      if (!username || !password) {
+        toast('请填写用户名与密码', 'error');
+        return;
+      }
+      api('/users', {
+        method: 'POST',
+        json: {
+          username: username,
+          password: password,
+          displayName: $('newDisplayName').value.trim(),
+          role: $('newRole').value
+        }
+      }).then(function () {
+        toast('用户创建成功', 'success');
+        $('userModal').classList.remove('visible');
+        $('newUsername').value = '';
+        $('newPassword').value = '';
+        $('newDisplayName').value = '';
+        loadUsers();
+      }).catch(function (error) {
+        toast(error.message, 'error');
+      });
+    });
+
+    // 删除用户。
+    on('userTableHost', 'click', function (event) {
+      var button = event.target.closest('.delete-user');
+      if (!button) { return; }
+      if (!confirm('确认删除用户 ' + button.dataset.name + '？')) { return; }
+      api('/users/' + button.dataset.id, { method: 'DELETE' }).then(function () {
+        toast('用户已删除', 'success');
+        loadUsers();
+      }).catch(function (error) {
+        toast(error.message, 'error');
+      });
+    });
+
+    // 容器列表交互（刷新与搜索由工具栏动态绑定，见 bindToolbarActions）。
+    var ctHost = $('containerTableHost');
+
+    ctHost.addEventListener('contextmenu', function (event) {
+      var row = event.target.closest('tr[data-ct]');
+      if (!row) { return; }
+      var name = row.dataset.ct;
+      showContextMenu(event, [
+        { label: '查看日志', action: function () { showContainerLogs(name); } },
+        { label: '复制容器名', action: function () { copyText(name); } },
+        { sep: true },
+        { label: '启动', action: function () { handleContainerAction(name, 'start'); } },
+        { label: '停止', action: function () { handleContainerAction(name, 'stop'); } },
+        { label: '重启', action: function () { handleContainerAction(name, 'restart'); } },
+        { sep: true },
+        { label: '删除容器…', danger: true, action: function () { handleContainerAction(name, 'rm'); } }
+      ]);
+    });
+
+    ctHost.addEventListener('click', function (event) {
+      // 点击行（非按钮区域）默认打开日志，符合「单击查看详情」的桌面习惯。
+      var row = event.target.closest('tr[data-ct]');
+      if (row && !event.target.closest('.row-btn')) {
+        showContainerLogs(row.dataset.ct);
+      }
+    });
+
+    on('containerTableHost', 'click', function (event) {
+      var actionButton = event.target.closest('.ct-act');
+      if (actionButton) {
+        handleContainerAction(actionButton.dataset.name, actionButton.dataset.act);
+        return;
+      }
+      var logButton = event.target.closest('.ct-log');
+      if (logButton) {
+        showContainerLogs(logButton.dataset.name);
+      }
+    });
+
+    // 打开部署弹窗。
+    on('deployContainerButton', 'click', function () {
+      var selected = $('ctImageSelect').value;
+      if (selected) { $('deployImage').value = selected; }
+      $('deployModal').classList.add('visible');
+    });
+
+    on('ctImageSelect', 'change', function () {
+      if (this.value) { $('deployImage').value = this.value; }
+    });
+
+    // 提交部署。
+    on('submitDeployButton', 'click', handleDeployContainer);
+
+    // 弹窗关闭。
+    document.querySelectorAll('[data-close]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        $(button.dataset.close).classList.remove('visible');
+      });
+    });
+
+    // 点击遮罩关闭。
+    document.querySelectorAll('.modal-mask').forEach(function (mask) {
+      mask.addEventListener('click', function (event) {
+        if (event.target === mask) { mask.classList.remove('visible'); }
+      });
+    });
+  }
+
+  // ---------------------------------------------------------------- 容器操作处理
+  /** 处理容器生命周期操作。 */
+  function handleContainerAction(name, action) {
+    if (action === 'rm' && !confirm('确认删除容器 ' + name + ' ？容器内未挂载的数据将丢失。')) {
+      return;
+    }
+
+    var method = action === 'rm' ? 'DELETE' : 'POST';
+    var path = action === 'rm'
+      ? '/containers/' + name
+      : '/containers/' + name + '/' + action;
+
+    api(path, { method: method }).then(function () {
+      toast('操作完成：' + name, 'success');
+      loadContainerList();
+    }).catch(function (error) {
+      toast(error.message, 'error');
+      loadContainerList();
+    });
+  }
+
+  /** 展示容器日志。 */
+  function showContainerLogs(name) {
+    $('tagModalTitle').textContent = '容器日志：' + name;
+    $('tagModalBody').innerHTML = '<div class="empty">加载中…</div>';
+    $('tagModal').classList.add('visible');
+
+    // 日志接口返回纯文本，需单独请求。
+    fetch('/api/v1/containers/' + name + '/logs?tail=200', {
+      headers: { 'Authorization': 'Bearer ' + state.token }
+    }).then(function (response) {
+      if (!response.ok) {
+        return response.json().then(function (body) {
+          throw new Error(body.message || ('HTTP ' + response.status));
+        });
+      }
+      return response.text();
+    }).then(function (text) {
+      $('tagModalBody').innerHTML =
+        '<div class="code-block" style="max-height:60vh;overflow:auto;">' +
+        escapeHtml(text || '（暂无日志）') + '</div>';
+    }).catch(function (error) {
+      $('tagModalBody').innerHTML = '<div class="empty">' + escapeHtml(error.message) + '</div>';
+    });
+  }
+
+  /** 提交容器部署。 */
+  function handleDeployContainer() {
+    var image = $('deployImage').value.trim();
+    if (!image) {
+      toast('请选择或填写镜像', 'error');
+      return;
+    }
+
+    var ports = [];
+    var portLines = $('deployPorts').value.split('\n');
+    for (var i = 0; i < portLines.length; i++) {
+      var line = portLines[i].trim();
+      if (!line) { continue; }
+      var parts = line.split(':');
+      if (parts.length === 1) {
+        ports.push({ containerPort: parseInt(parts[0], 10) });
+      } else {
+        ports.push({
+          hostPort: parseInt(parts[0], 10),
+          containerPort: parseInt(parts[1], 10)
+        });
+      }
+    }
+
+    var envs = $('deployEnv').value.split('\n')
+      .map(function (line) { return line.trim(); })
+      .filter(function (line) { return line !== ''; });
+
+    var payload = {
+      image: image,
+      ports: ports,
+      env: envs,
+      cpuLimit: parseFloat($('deployCpu').value) || 0,
+      memoryLimitMb: parseInt($('deployMemory').value, 10) || 0,
+      diskLimitMb: parseInt($('deployDisk').value, 10) || 0,
+      pidsLimit: parseInt($('deployPids').value, 10) || 0,
+      restartPolicy: $('deployRestart').value,
+      pull: true,
+      start: true
+    };
+
+    var name = $('deployName').value.trim();
+    if (name) { payload.name = name; }
+
+    // 前端先做一次基础校验，减少无效请求。
+    if (payload.memoryLimitMb > 0 && payload.memoryLimitMb < 6) {
+      toast('内存上限不能低于 6 MB', 'error');
+      return;
+    }
+    if (payload.diskLimitMb > 0 && payload.diskLimitMb < 10) {
+      toast('磁盘上限不能低于 10 MB', 'error');
+      return;
+    }
+
+    var button = $('submitDeployButton');
+    button.disabled = true;
+    button.textContent = '部署中…';
+
+    api('/containers', { method: 'POST', json: payload }).then(function (result) {
+      toast('容器 ' + result.name + ' 已部署', 'success');
+      $('deployModal').classList.remove('visible');
+      resetDeployForm();
+      loadContainerList();
+      loadSummary();
+    }).catch(function (error) {
+      toast(error.message, 'error');
+    }).finally(function () {
+      button.disabled = false;
+      button.textContent = '部署并启动';
+    });
+  }
+
+  /** 重置部署表单。 */
+  function resetDeployForm() {
+    $('deployImage').value = '';
+    $('deployName').value = '';
+    $('deployCpu').value = '';
+    $('deployMemory').value = '';
+    $('deployDisk').value = '';
+    $('deployPids').value = '';
+    $('deployPorts').value = '';
+    $('deployEnv').value = '';
+    $('deployRestart').value = 'unless-stopped';
+  }
+
+  /** 复制文本到剪贴板。 */
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () {
+        toast('已复制：' + text, 'success');
+      }).catch(function () {
+        toast('复制失败', 'error');
+      });
+      return;
+    }
+    // 兼容旧内核（部分信创系统的浏览器内核较老）。
+    var textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.style.position = 'fixed';
+    textarea.style.opacity = '0';
+    document.body.appendChild(textarea);
+    textarea.select();
+    try { document.execCommand('copy'); toast('已复制：' + text, 'success'); }
+    catch (e) { toast('复制失败', 'error'); }
+    document.body.removeChild(textarea);
+  }
+
+  /** 确认并删除仓库。 */
+  function confirmRemoveRepo(name) {
+    if (!confirm('确认删除仓库 ' + name + ' 及其全部标签？此操作不可恢复。')) { return; }
+    api('/repositories/' + name, { method: 'DELETE' }).then(function () {
+      toast('仓库已删除', 'success');
+      loadRepositories();
+      loadSummary();
+    }).catch(function (error) {
+      toast(error.message, 'error');
+    });
+  }
+
+  // ---------------------------------------------------------------- 工具栏动作实现
+  /** 执行镜像导入。 */
+  function handleImportSubmit() {
+    var fileInput = $('importFile');
+    if (!fileInput || !fileInput.files.length) {
+      toast('请先选择归档文件', 'error');
+      return;
+    }
+
+    var form = new FormData();
+    form.append('file', fileInput.files[0]);
+    form.append('overwrite', $('importOverwrite').checked ? 'true' : 'false');
+    var namespace = $('importNamespace').value.trim();
+    if (namespace) { form.append('targetNamespace', namespace); }
+
+    var progress = $('importProgress');
+    var button = $('importButton');
+    progress.hidden = false;
+    progress.querySelector('.progress-bar').style.width = '35%';
+    if (button) { button.disabled = true; }
+
+    fetch('/api/v1/images/import', {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + state.token },
+      body: form
+    }).then(function (response) {
+      return response.json();
+    }).then(function (body) {
+      progress.querySelector('.progress-bar').style.width = '100%';
+      if (body.code !== 0) { throw new Error(body.message || '导入失败'); }
+      var result = body.data;
+      toast('导入完成：成功 ' + result.importedCount + '，跳过 ' + result.skippedCount, 'success');
+      loadRepositories();
+      loadSummary();
+    }).catch(function (error) {
+      toast(error.message, 'error');
+    }).finally(function () {
+      if (button) { button.disabled = false; }
+      fileInput.value = '';
+      setTimeout(function () {
+        progress.hidden = true;
+        progress.querySelector('.progress-bar').style.width = '0%';
+      }, 1000);
+    });
+  }
+
+  /** 预演垃圾回收。 */
+  function handleGcPreview() {
+    api('/gc/preview').then(function (result) {
+      toast('预演完成：可清理 ' + result.scannedBlobs + ' 个数据块，释放 ' +
+        formatBytes(result.freedBytes), 'success');
+    }).catch(function (error) {
+      toast(error.message, 'error');
+    });
+  }
+
+  /** 执行垃圾回收。 */
+  function handleGcRun() {
+    if (!confirm('确认执行垃圾回收？将删除无引用的镜像数据块，此操作不可恢复。')) { return; }
+    api('/gc', { method: 'POST', json: { dryRun: false } }).then(function (result) {
+      toast('回收完成：删除 ' + result.deletedBlobs + ' 个数据块，释放 ' +
+        formatBytes(result.freedBytes), 'success');
+      loadOpsStats();
+      loadSummary();
+    }).catch(function (error) {
+      toast(error.message, 'error');
+    });
+  }
+
+  /** 加载服务端归档列表（导入导出页）。 */
+  function loadArchives() {
+    api('/images/archives').then(function (items) {
+      var host = $('archiveHost');
+      if (!host) { return; }
+      if (!items || !items.length) {
+        host.innerHTML = '<div class="empty">归档目录为空</div>';
+        return;
+      }
+      var rows = items.map(function (item) {
+        return '<tr><td class="mono">' + escapeHtml(item.fileName) + '</td>' +
+          '<td class="num">' + escapeHtml(formatBytes(item.sizeBytes)) + '</td>' +
+          '<td class="mono">' + escapeHtml(formatTime(item.modifiedAt)) + '</td></tr>';
+      }).join('');
+      host.innerHTML = '<table><thead><tr><th>文件名</th><th class="num">体积</th>' +
+        '<th>修改时间</th></tr></thead><tbody>' + rows + '</tbody></table>';
+    }).catch(function () { /* 归档列表失败不影响主流程 */ });
+  }
+
+  // ---------------------------------------------------------------- 启动
+  /** 页面初始化。 */
+  function init() {
+    bindTabs();
+    bindEvents();
+    bindGlobalInteractions();
+
+    // 直接建立会话并进入主界面（本机模式无需登录）。
+    ensureSession().then(function () {
+      enterApp();
+    }).catch(function (error) {
+      // 服务端未启用免登录时给出明确指引，而不是停在空白页。
+      $('appShell').classList.add('visible');
+      $('userLabel').textContent = '未授权';
+      document.querySelector('.content').innerHTML =
+        '<div class="panel"><div class="panel-body" style="padding:48px 24px;text-align:center;">' +
+        '<p style="font-size:15px;font-weight:600;margin-bottom:8px;">无法访问镜像仓库服务</p>' +
+        '<p class="hint" style="margin-bottom:16px;">' + escapeHtml(error.message) + '</p>' +
+        '<p class="hint">服务器部署版需要通过 <code>xrepo login</code> 获取令牌后访问；' +
+        '桌面版会自动创建本机会话。</p>' +
+        '</div></div>';
+    });
+  }
+
+  /** 绑定全局交互：右键菜单关闭、快捷键。 */
+  function bindGlobalInteractions() {
+    // 点击任意位置或按 ESC 关闭上下文菜单。
+    document.addEventListener('click', hideContextMenu);
+    document.addEventListener('contextmenu', function (event) {
+      // 在空白处右键也关闭已有菜单，避免菜单「粘住」。
+      if (!event.target.closest('tr[data-repo], tr[data-ct]')) {
+        hideContextMenu();
+      }
+    });
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape') {
+        hideContextMenu();
+        // 同时关闭最上层的对话框，符合桌面 ESC 习惯。
+        var open = document.querySelector('.modal-mask.visible');
+        if (open) { open.classList.remove('visible'); }
+      }
+
+      // 快捷键：Ctrl + 1..6 切换视图。
+      //
+      // 说明：macOS 上 Cmd 组合多被系统菜单接管（Cmd+1 常为窗口操作），
+      // 因此这里固定用 Ctrl，跨平台行为一致且不与菜单冲突。
+      if (event.ctrlKey && !event.metaKey && event.key >= '1' && event.key <= '6') {
+        var order = ['repositories', 'containers', 'import', 'ops', 'users', 'audit'];
+        var target = order[parseInt(event.key, 10) - 1];
+        if (target) {
+          event.preventDefault();
+          switchView(target);
+        }
+      }
+
+      // Ctrl/Cmd + R：刷新当前视图（拦截网页刷新，改为刷新数据）。
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'r') {
+        event.preventDefault();
+        refreshCurrentView();
+      }
+    });
+  }
+
+  /** 刷新当前视图的数据。 */
+  function refreshCurrentView() {
+    var active = document.querySelector('.view.visible');
+    if (!active) { return; }
+    switch (active.id) {
+      case 'view-repositories': loadRepositories(); loadSummary(); break;
+      case 'view-containers': loadContainers(); break;
+      case 'view-import': loadArchives(); break;
+      case 'view-users': loadUsers(); break;
+      case 'view-audit': loadAudit(); break;
+      case 'view-ops': loadOpsStats(); break;
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
+</script>
+</body>
+</html>

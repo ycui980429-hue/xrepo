@@ -1,0 +1,56 @@
+# xrepo ConfigMap：服务端配置
+#
+# 说明：敏感信息（jwtSecret / adminPassword）通过 Secret 注入环境变量覆盖，
+#      不写入 ConfigMap，避免配置文件被普通用户读取到密钥。
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "xrepo.fullname" . }}
+  labels:
+    {{- include "xrepo.labels" . | nindent 4 }}
+data:
+  config.yaml: |
+    server:
+      host: 0.0.0.0
+      port: {{ .Values.service.port }}
+      readTimeoutSeconds: 60
+      writeTimeoutSeconds: 900
+      idleTimeoutSeconds: 120
+      maxUploadSizeMb: {{ .Values.config.maxUploadSizeMb }}
+      registryHost: {{ .Values.registryHost | default (printf "%s:%v" (include "xrepo.fullname" .) .Values.service.port) }}
+      trustedProxies:
+        - 0.0.0.0/0
+
+    database:
+      driver: sqlite
+      path: {{ .Values.persistence.mountPath }}/xrepo.db
+      maxOpenConns: 4
+      busyTimeoutMs: 5000
+      autoMigrate: true
+
+    storage:
+      driver: local
+      rootDir: {{ .Values.persistence.mountPath }}/storage
+      maxBlobSizeMb: 8192
+      fsync: true
+
+    auth:
+      jwtSecret: ""            # 由 Secret 通过环境变量注入
+      tokenTtlMinutes: {{ .Values.config.tokenTtlMinutes }}
+      adminUsername: {{ .Values.auth.adminUsername }}
+      adminPassword: ""        # 由 Secret 通过环境变量注入
+      allowAnonymousPull: {{ .Values.config.allowAnonymousPull }}
+      loginFailLimit: {{ .Values.auth.loginFailLimit }}
+      loginLockMinutes: {{ .Values.auth.loginLockMinutes }}
+
+    log:
+      level: {{ .Values.config.logLevel }}
+      format: {{ .Values.config.logFormat }}
+      output: stdout
+
+    task:
+      gcCronEnabled: {{ .Values.config.gc.enabled }}
+      gcCronExpr: {{ .Values.config.gc.cronExpr | quote }}
+      gcRetainHours: {{ .Values.config.gc.retainHours }}
+      gcDryRun: {{ .Values.config.gc.dryRun }}

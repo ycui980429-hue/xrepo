@@ -1,0 +1,36 @@
+# 构建产物
+/dist/
+/bin/
+*.test
+*.out
+
+# 本地数据（运行服务时生成）
+/data/
+/xrepo.db
+/data-*/
+
+# 客户端凭证
+.xrepo/
+
+# 编辑器与系统文件
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*~
+
+# 依赖缓存（如使用 vendor 则保留 vendor 目录）
+/vendor/
+node_modules/
+
+# 桌面版构建产物
+/desktop/build/
+/desktop/frontend/dist/
+/desktop/frontend/wailsjs/
+
+# 桌面版运行时数据（开发调试时可能落在仓库内）
+/data-desktop/
+
+# 根目录构建二进制
+/xrepo-desktop
+/desktop/desktop

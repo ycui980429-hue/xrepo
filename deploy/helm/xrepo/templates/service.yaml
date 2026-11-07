@@ -1,0 +1,23 @@
+# xrepo Service：对外暴露 HTTP 与 Registry 端口
+#
+# 说明：管理端 API 与 Registry V2 协议共用同一端口 9090，
+#      通过路径前缀区分（/api/v1/* 与 /v2/*）。
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "xrepo.fullname" . }}
+  labels:
+    {{- include "xrepo.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.service.type }}
+  ports:
+    - name: http
+      port: {{ .Values.service.port }}
+      targetPort: http
+      protocol: TCP
+      {{- if and (eq .Values.service.type "NodePort") .Values.service.nodePort }}
+      nodePort: {{ .Values.service.nodePort }}
+      {{- end }}
+  selector:
+    {{- include "xrepo.selectorLabels" . | nindent 4 }}

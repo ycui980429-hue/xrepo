@@ -1,0 +1,16 @@
+{
+  "$schema": "https://wails.io/schemas/config.v2.json",
+  "name": "xrepo-desktop",
+  "outputfilename": "xrepo-desktop",
+  "frontend:install": "",
+  "frontend:build": "",
+  "wailsjsdir": "./frontend/wailsjs",
+  "info": {
+    "companyName": "xrepo",
+    "productName": "xrepo 镜像仓库",
+    "productVersion": "1.0.0",
+    "copyright": "Copyright 2026 xrepo maintainers",
+    "comments": "信创离线容器镜像仓库",
+    "bundleID": "cn.xrepo.desktop"
+  }
+}

@@ -1,0 +1,132 @@
+# xrepo Helm 默认配置
+#
+# 关键参数说明见 deploy/helm/README.md。
+
+# 镜像配置。信创环境请将 image 替换为内网镜像仓库地址。
+image:
+  repository: xrepo/xrepo
+  tag: "1.0.0"
+  # 内网离线环境建议 Always 改为 IfNotPresent，避免节点回源拉取失败。
+  pullPolicy: IfNotPresent
+
+# 副本数。多副本需共享存储（storage.type=NFS/PVC RWX）与外部数据库，
+# 当前版本元数据使用 SQLite，推荐单副本部署。
+replicaCount: 1
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+# 服务配置
+service:
+  type: ClusterIP
+  port: 9090
+  # NodePort 场景下指定固定端口（0 表示由集群分配）。
+  nodePort: 0
+
+# 对外暴露的仓库地址，写入 Web 控制台展示与令牌 audience。
+# 使用 Ingress 时填写域名，如 registry.example.com。
+registryHost: ""
+
+# 配置：写入 xrepo 配置文件，也可通过 extraEnv 用环境变量覆盖。
+config:
+  logLevel: info
+  logFormat: json
+  maxUploadSizeMb: 4096
+  tokenTtlMinutes: 720
+  allowAnonymousPull: false
+  gc:
+    enabled: true
+    cronExpr: "0 3 * * *"
+    retainHours: 24
+    dryRun: false
+
+# 鉴权：必须设置强密钥与管理员密码。
+auth:
+  # 至少 32 位随机字符串，生成方式：openssl rand -hex 48
+  jwtSecret: ""
+  adminUsername: admin
+  adminPassword: ""
+  loginFailLimit: 5
+  loginLockMinutes: 15
+
+# 持久化存储
+persistence:
+  enabled: true
+  # 使用已有 PVC 时填写名称，否则按 storageClass 动态创建。
+  existingClaim: ""
+  storageClass: ""
+  accessMode: ReadWriteOnce
+  size: 100Gi
+  # 数据挂载路径（镜像层、元数据与归档）。
+  mountPath: /var/lib/xrepo
+
+# 资源限制。镜像仓库为 IO 密集型，CPU 需求不高但需要充足的磁盘与内存缓存。
+resources:
+  requests:
+    cpu: 200m
+    memory: 256Mi
+  limits:
+    cpu: "2"
+    memory: 2Gi
+
+# 调度约束：用于绑定国产 CPU 节点。
+# 示例（鲲鹏）：
+#   nodeSelector:
+#     kubernetes.io/arch: arm64
+#     node.kubernetes.io/instance-type: kunpeng
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+# 安全上下文：以非 root 运行。
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: false
+  capabilities:
+    drop:
+      - ALL
+
+# 健康检查
+probes:
+  liveness:
+    enabled: true
+    initialDelaySeconds: 15
+    periodSeconds: 30
+    timeoutSeconds: 5
+    failureThreshold: 3
+  readiness:
+    enabled: true
+    initialDelaySeconds: 5
+    periodSeconds: 10
+    timeoutSeconds: 3
+    failureThreshold: 3
+
+# 额外环境变量，优先级高于配置文件。
+# 示例：
+#   extraEnv:
+#     - name: XREPO_AUTH__ALLOWANONYMOUSPULL
+#       value: "true"
+extraEnv: []
+
+# Ingress 配置（可选）。
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - host: registry.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+
+# Pod 注解与标签
+podAnnotations: {}
+podLabels: {}
