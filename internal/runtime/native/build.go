@@ -144,12 +144,35 @@ func (e *Engine) Build(ctx context.Context, req BuildRequest) (string, error) {
 
 	var layerDigests []string
 	config := &buildConfig{Labels: map[string]string{}}
+	// 多阶段构建：阶段别名 → 层链与配置（被后续阶段 FROM 引用）。
+	stageOutputs := map[string][]string{}
+	stageConfigs := map[string]*buildConfig{}
+	stageAlias := ""
 	contextDir := filepath.Clean(req.ContextDir)
 
 	for _, inst := range instructions {
 		switch inst.Keyword {
 		case "FROM":
-			base := strings.Fields(inst.Args)[0]
+			// 切换阶段前保存上一阶段产物（多阶段引用的前提）。
+			if stageAlias != "" {
+				stageOutputs[stageAlias] = append([]string{}, layerDigests...)
+				stageConfigs[stageAlias] = cloneBuildConfig(config)
+				stageAlias = ""
+			}
+			fields := strings.Fields(inst.Args)
+			base := fields[0]
+			// 阶段别名：FROM builder AS build-stage。
+			if len(fields) >= 3 && strings.EqualFold(fields[1], "AS") {
+				stageAlias = fields[2]
+			}
+			// 基础可以是前一阶段（多阶段构建）：复用其层链与配置。
+			if stageLayers, ok := stageOutputs[base]; ok {
+				layerDigests = append([]string{}, stageLayers...)
+				if stageConfig, ok2 := stageConfigs[base]; ok2 {
+					config = cloneBuildConfig(stageConfig)
+				}
+				continue
+			}
 			meta, err := e.resolver.Resolve(ctx, base)
 			if err != nil {
 				return "", fmt.Errorf("解析基础镜像 %s 失败: %w", base, err)
@@ -217,6 +240,28 @@ func (e *Engine) Build(ctx context.Context, req BuildRequest) (string, error) {
 		case "ENTRYPOINT":
 			config.Entrypoint = shellOrJSON(inst.Args)
 
+		case "RUN":
+			// 构建期执行：在已累积层之上跑命令，写入打包为新层。
+			// 确保构建根目录存在（引擎可能在未启动容器时首次构建）。
+			if err := os.MkdirAll(e.rootDir, 0o750); err != nil {
+				return "", fmt.Errorf("创建引擎工作目录失败: %w", err)
+			}
+			runWorkDir, dirErr := os.MkdirTemp(e.rootDir, "build-")
+			if dirErr != nil {
+				return "", fmt.Errorf("创建构建工作目录失败: %w", dirErr)
+			}
+			runResult, runErr := e.runBuildCommand(ctx, layerDigests, inst.Args, runWorkDir)
+			_ = os.RemoveAll(runWorkDir)
+			if runErr != nil {
+				if runResult != nil && runResult.output != "" {
+					return "", fmt.Errorf("%w\n命令输出：%s", runErr, runResult.output)
+				}
+				return "", runErr
+			}
+			if runResult.layerDigest != "" {
+				layerDigests = append(layerDigests, runResult.layerDigest)
+			}
+
 		case "EXPOSE", "ARG", "MAINTAINER", "SHELL", "VOLUME":
 			// EXPOSE/ARG/SHELL/VOLUME 记录为标签暂不生效（v1 边界，
 			// RUN 与 ARG 插值在下批）。
@@ -227,6 +272,12 @@ func (e *Engine) Build(ctx context.Context, req BuildRequest) (string, error) {
 		default:
 			return "", fmt.Errorf("暂不支持的指令: %s", inst.Keyword)
 		}
+	}
+
+	// 记录最后一个阶段的产物（供调试/多阶段引用）。
+	if stageAlias != "" {
+		stageOutputs[stageAlias] = append([]string{}, layerDigests...)
+		stageConfigs[stageAlias] = cloneBuildConfig(config)
 	}
 
 	// 提交：config blob → manifest。
@@ -368,4 +419,23 @@ func (e *Engine) buildCopyLayer(ctx context.Context, contextDir string, sources 
 		return "", fmt.Errorf("存储层失败: %w", err)
 	}
 	return digest, nil
+}
+
+// cloneBuildConfig 深拷贝构建配置（多阶段切换用）。
+func cloneBuildConfig(src *buildConfig) *buildConfig {
+	if src == nil {
+		return &buildConfig{Labels: map[string]string{}}
+	}
+	dst := &buildConfig{
+		Os: src.Os, Architecture: src.Architecture,
+		WorkingDir: src.WorkingDir, User: src.User,
+		Env:        append([]string{}, src.Env...),
+		Cmd:        append([]string{}, src.Cmd...),
+		Entrypoint: append([]string{}, src.Entrypoint...),
+		Labels:     map[string]string{},
+	}
+	for k, v := range src.Labels {
+		dst.Labels[k] = v
+	}
+	return dst
 }
