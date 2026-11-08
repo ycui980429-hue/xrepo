@@ -459,7 +459,7 @@ bodyChildren.push(...code([
   "xrepo export library/nginx:1.25 -f nginx-out.tar --format docker-archive",
 ]));
 bodyChildren.push(h2("4.3 构建镜像（build）"));
-bodyChildren.push(body("按 Dockerfile 构建镜像，对标 docker build。首批支持 FROM、COPY、ADD、ENV、WORKDIR、CMD、ENTRYPOINT、USER、LABEL、EXPOSE、ARG；RUN 指令在下个版本提供（当前提示不支持，不会静默跳过）。构建产物与拉取的镜像共享同一套内容寻址存储，可直接导出为 docker load 兼容格式或推送到外部 Registry。"));
+bodyChildren.push(body("按 Dockerfile 构建镜像，对标 docker build。支持 FROM（含多阶段 FROM ... AS）、RUN、COPY、ADD、ENV、WORKDIR、CMD、ENTRYPOINT、USER、LABEL、EXPOSE、ARG。RUN 在隔离的构建环境中执行，写入内容自动打包为镜像层，与运行环境完全一致（相同的 namespace、挂载与安全基线）。构建产物与拉取的镜像共享同一套内容寻址存储，可直接导出为 docker load 兼容格式或推送到外部 Registry。"));
 bodyChildren.push(tableCaption("表 4-4 build 命令参数"));
 bodyChildren.push(bizTable(["参数", "说明", "示例"], [18, 44, 38], [
   ["-t / --tag", "目标镜像标签，必填", "myapp:1.0"],
@@ -826,6 +826,7 @@ bodyChildren.push(numbered("maint-steps", "在 Word 或 WPS 中打开核对目�
 bodyChildren.push(h2("14.3 版本记录"));
 bodyChildren.push(tableCaption("表 14-2 版本记录"));
 bodyChildren.push(bizTable(["日期", "文档版本", "xrepo 版本", "变更摘要"], [16, 14, 16, 54], [
+  ["2026-11-08", "V1.7", "1.0.0", "M3 补全：RUN 指令（复用运行时 rootfs 准备与容器 init，写入自动成层，含 whiteout 规范转换）与多阶段构建（FROM ... AS，复用前一阶段层链与配置）；实测 RUN 写入文件与 ENV 在运行期全部生效"],
   ["2026-11-08", "V1.6", "1.0.0", "M4 桌面端对齐 Docker Desktop（新增卷/网络/设置页）；M6 安全基线（capabilities 白名单 + no_new_privs，CapEff 由全开裁剪为 a8046dff，容器功能不受影响）；全部安装包重打（DMG + 离线包 ×2 + deb/rpm ×2）"],
   ["2026-11-08", "V1.5", "1.0.0", "M2/M6 网络与编排：自研 bridge 网络（xrepo0 网桥 + 每容器 veth + IP 分配 + nftables MASQUERADE 出站与 DNAT 端口映射，容器间互访实测通过）；compose 子集（多容器编排，depends_on 拓扑排序，三容器联动验收通过）"],
   ["2026-11-08", "V1.4", "1.0.0", "M3 镜像生态完成：新增 build 命令（Dockerfile 子集：FROM/COPY/ADD/ENV/WORKDIR/CMD/ENTRYPOINT/USER/LABEL/EXPOSE/ARG，产物共享内容寻址存储）、push 支持推送到外部 Registry（v2 上传会话 + push scope 鉴权）；信创打包产出 deb/rpm（amd64/arm64），loong64 待 sqlite 升级"],
