@@ -676,7 +676,7 @@ bodyChildren.push(h1("9. macOS 桌面版与内嵌虚拟机"));
 bodyChildren.push(h2("9.1 桌面软件特性"));
 bodyChildren.push(body("桌面软件打开即用：无登录页，本机模式自动以管理员身份工作；服务只监听 127.0.0.1，不向局域网暴露；窗口大小自动记忆，界面为原生软件风格。镜像仓库功能开箱即用，容器功能由内嵌 Linux 虚拟机提供。"));
 bodyChildren.push(h2("9.2 内嵌虚拟机原理"));
-bodyChildren.push(body("macOS 内核不是 Linux，无法原生运行 Linux 容器。xrepo 采用与 Docker Desktop 相同的路径：用 Apple Virtualization.framework 启动一个 Alpine Linux 虚拟机，虚拟机内运行与宿主机同一套代码编译的 xrepo 引擎。宿主机与虚拟机之间通过虚拟机监控器直连通道（virtio-vsock）通信，不依赖 IP 网络与 DHCP，任何 macOS 版本可用；镜像从宿主机仓库经该通道流入虚拟机。首次部署容器时自动准备虚拟机资产（内核、busybox、引擎二进制与模块），此后复用。"));
+bodyChildren.push(body("macOS 内核不是 Linux，无法原生运行 Linux 容器。xrepo 采用与 Docker Desktop 相同的路径：用 Apple Virtualization.framework 启动一个 Alpine Linux 虚拟机，虚拟机内运行与宿主机同一套代码编译的 xrepo 引擎。宿主机与虚拟机之间通过虚拟机监控器直连通道（virtio-vsock）通信，不依赖 IP 网络与 DHCP，任何 macOS 版本可用；镜像从宿主机仓库经该通道流入虚拟机。首次部署容器时自动准备虚拟机资产（内核、busybox、引擎二进制与模块），此后复用。宿主机目录卷挂载（-v）与镜像构建（build）在虚拟机模式下同样可用：部署或构建前，宿主机目录自动打包同步到虚拟机内（挂载源改写为虚拟机内路径），构建产物经导出回灌宿主机仓库持久保存。"));
 bodyChildren.push(tableCaption("表 9-1 虚拟机资产清单"));
 bodyChildren.push(bizTable(["资产", "大小", "说明"], [34, 16, 50], [
   ["vmlinuz-virt", "约 10MB", "Alpine Linux 内核（zboot 解包后的裸镜像）"],
@@ -826,6 +826,7 @@ bodyChildren.push(numbered("maint-steps", "在 Word 或 WPS 中打开核对目�
 bodyChildren.push(h2("14.3 版本记录"));
 bodyChildren.push(tableCaption("表 14-2 版本记录"));
 bodyChildren.push(bizTable(["日期", "文档版本", "xrepo 版本", "变更摘要"], [16, 14, 16, 54], [
+  ["2026-11-16", "V1.9", "1.0.0", "VM 模式能力补全：宿主机卷目录同步（-v 在虚拟机模式可用，挂载源自动改写）、镜像构建分发（上下文同步→基础镜像预导入→VM 内构建→产物回灌宿主机仓库）、inspect 按 docker 语义自动识别容器/仓库；缺陷修复：短名镜像解析（alpine:3.19 自动归一 library/）、exec setns 系统调用号（arm64）、容器根目录与 /dev 设备权限（非 root 进程可正常读文件，nginx 不再需要 user root 变通）、服务重启不再误杀虚拟机、构建产物 manifest 补齐描述符 Size、镜像层隐式父目录统一 0755"],
   ["2026-11-08", "V1.8", "1.0.0", "Docker CLI 全套对标：ps(-a/-q/-n/-l/默认仅运行中/列序对齐 docker)、rm(容器感知分发+-f)、rmi(-f+按镜像短 ID 删除)、run(-d/--rm/-i/-t/-q/--entrypoint)、exec(setns 进入容器 namespace 执行，-u/-w/-e)、top、rename、wait、port、kill、container/image/system prune、login(-p+位置参数)、version(Client/Server 两段式)；镜像大小修正（从 manifest 层+配置体积之和计算）；拉取进度 SSE 流式输出"],
   ["2026-11-08", "V1.7", "1.0.0", "M3 补全：RUN 指令（复用运行时 rootfs 准备与容器 init，写入自动成层，含 whiteout 规范转换）与多阶段构建（FROM ... AS，复用前一阶段层链与配置）；实测 RUN 写入文件与 ENV 在运行期全部生效"],
   ["2026-11-08", "V1.6", "1.0.0", "M4 桌面端对齐 Docker Desktop（新增卷/网络/设置页）；M6 安全基线（capabilities 白名单 + no_new_privs，CapEff 由全开裁剪为 a8046dff，容器功能不受影响）；全部安装包重打（DMG + 离线包 ×2 + deb/rpm ×2）"],
@@ -913,7 +914,7 @@ const doc = new Document({
         englishLabel: "XREPO OPERATION MANUAL",
         metaLines: [
           "适用版本：xrepo 1.0.0",
-          "文档版本：V1.0（2026-11-07）",
+          "文档版本：V1.9（2026-11-16）",
           "维护约定：命令变更后须同步更新本手册",
         ],
         footerLeft: "xrepo 开源项目",
