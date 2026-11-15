@@ -256,12 +256,29 @@ func (a *App) runRmi(args []string) int {
 			continue
 		}
 
+		// 未显式指定标签时的整库回退：默认标签 :latest 不存在而仓库
+		// 存在时，删除该仓库全部标签（与 xrepo rm 行为一致；docker 在
+		// 此场景直接报不存在，这里按运维直觉处理——列表里显示的就是
+		// 实际标签，用户按仓库名删除应能删掉）。
+		deleteWholeRepo := tag == "latest" && !strings.Contains(ref, ":")
+
 		if !*force {
-			confirmed, _ := confirmAction(fmt.Sprintf("确认删除镜像 %s:%s ？[y/N]: ", repo, tag))
+			prompt := fmt.Sprintf("确认删除镜像 %s:%s ？[y/N]: ", repo, tag)
+			if deleteWholeRepo {
+				prompt = fmt.Sprintf("确认删除仓库 %s 的全部标签？[y/N]: ", repo)
+			}
+			confirmed, _ := confirmAction(prompt)
 			if !confirmed {
 				fmt.Fprintln(a.stdout, "已取消")
 				continue
 			}
+		}
+
+		if deleteWholeRepo {
+			if deleted := a.deleteRepositoryTags(client, repo); deleted {
+				continue
+			}
+			// 整库删除失败（无权限等）时回退到默认标签路径报错。
 		}
 
 		resp, delErr := client.do(http.MethodDelete,
@@ -274,6 +291,37 @@ func (a *App) runRmi(args []string) int {
 		fmt.Fprintf(a.stdout, "已删除镜像 %s:%s（%s）\n", repo, tag, resp.Message)
 	}
 	return ExitOk
+}
+
+// deleteRepositoryTags 删除仓库下全部标签，返回是否有标签被删除。
+func (a *App) deleteRepositoryTags(client *apiClient, repo string) bool {
+	resp, err := client.do(http.MethodGet,
+		"/api/v1/repositories/"+url.PathEscape(repo)+"/tags?pageSize=100", nil, "")
+	if err != nil {
+		return false
+	}
+	var data struct {
+		Items []struct {
+			Name string `json:"name"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(resp.Data, &data); err != nil || len(data.Items) == 0 {
+		return false
+	}
+
+	deleted := false
+	for _, item := range data.Items {
+		delResp, delErr := client.do(http.MethodDelete,
+			fmt.Sprintf("/api/v1/repositories/%s/tags/%s",
+				url.PathEscape(repo), url.PathEscape(item.Name)), nil, "")
+		if delErr != nil {
+			fmt.Fprintf(a.stderr, "删除 %s:%s 失败：%v\n", repo, item.Name, delErr)
+			continue
+		}
+		fmt.Fprintf(a.stdout, "已删除镜像 %s:%s（%s）\n", repo, item.Name, delResp.Message)
+		deleted = true
+	}
+	return deleted
 }
 
 // runSystemDf 显示磁盘占用明细（对标 docker system df）。
