@@ -1,6 +1,7 @@
 package service
 
 import (
+	"compress/gzip"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -55,6 +56,9 @@ type PutManifestRequest struct {
 	Operator string
 	// ClientIp 客户端 IP。
 	ClientIp string
+	// SizeBytesOverride 镜像实际大小覆盖（0 = 用 manifest 长度估算）。
+	// 拉取/构建时传解压后的实际占用（与 docker images SIZE 列一致）。
+	SizeBytesOverride int64
 }
 
 // PutManifestResult 写入 manifest 结果。
@@ -204,7 +208,7 @@ func (s *ImageService) PutManifest(ctx context.Context, req PutManifestRequest) 
 			Name:           tagName,
 			Digest:         digest,
 			MediaType:      mediaType,
-			SizeBytes:      computeImageSize(req.Content, mediaType),
+			SizeBytes:      sizeBytesOrDefault(req.SizeBytesOverride, computeImageSize(req.Content, mediaType)),
 			Platform:       platform.String(),
 			Architecture:   platformArch(platform),
 			Os:             platformOs(platform),
@@ -583,4 +587,34 @@ func repositoryRef(repository, reference string) string {
 		return repository + "@" + reference
 	}
 	return repository + ":" + reference
+}
+
+// sizeBytesOrDefault 优先使用显式指定的实际大小，否则用估算值。
+func sizeBytesOrDefault(actual, estimate int64) int64 {
+	if actual > 0 {
+		return actual
+	}
+	return estimate
+}
+
+// measureUncompressedSize 从 gzip 层数据测量解压后的实际大小。
+//
+// 镜像层存储为 gzip 压缩的 tar；docker images 的 SIZE 列显示的是
+// 解压后的文件系统占用。此函数通过解压计数来测量实际大小。
+func measureUncompressedSize(gzipped []byte) int64 {
+	gz, err := gzip.NewReader(bytes.NewReader(gzipped))
+	if err != nil {
+		return int64(len(gzipped)) // 非 gzip，直接计。
+	}
+	defer func() { _ = gz.Close() }()
+	total := int64(0)
+	buf := make([]byte, 64*1024)
+	for {
+		n, err := gz.Read(buf)
+		total += int64(n)
+		if err != nil {
+			break
+		}
+	}
+	return total
 }

@@ -1,6 +1,7 @@
 package service
 
 import (
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
@@ -127,6 +128,39 @@ func (s *RemotePullService) Pull(ctx context.Context, req RemotePullRequest, pro
 		return nil, fmt.Errorf("解析 manifest 失败: %w", err)
 	}
 
+	// 测量每层的解压后大小：PutBlob 存的是压缩数据，但 docker images
+	// 的 SIZE 列显示的是解压后的文件系统占用。逐层解压计数。
+	uncompressedSizes := make(map[string]int64, len(manifest.Layers))
+	for _, layer := range manifest.Layers {
+		reader, err := s.image.OpenBlob(layer.Digest)
+		if err != nil {
+			continue // 已有数据但读不到：跳过测量。
+		}
+		gz, gzErr := gzip.NewReader(reader)
+		if gzErr != nil {
+			_ = reader.Close()
+			continue // 非 gzip（可能是未压缩层）。
+		}
+		total := int64(0)
+		buf := make([]byte, 64*1024)
+		for {
+			n, readErr := gz.Read(buf)
+			total += int64(n)
+			if readErr != nil {
+				break
+			}
+		}
+		_ = gz.Close()
+		_ = reader.Close()
+		uncompressedSizes[layer.Digest] = total
+	}
+
+	var actualSize int64
+	for _, layer := range manifest.Layers {
+		actualSize += uncompressedSizes[layer.Digest]
+	}
+	// config blob 很小（KB 级），不影响精度。
+
 	blobs := append([]oci.Descriptor{manifest.Config}, manifest.Layers...)
 	result := &RemotePullResult{
 		Repository: ref.Path,
@@ -164,11 +198,12 @@ func (s *RemotePullService) Pull(ctx context.Context, req RemotePullRequest, pro
 
 	// 3. manifest 入库，建立标签。
 	_, err = s.image.PutManifest(ctx, PutManifestRequest{
-		Repository: ref.Path,
-		Reference:  ref.Tag,
-		MediaType:  mediaType,
-		Content:    content,
-		Operator:   req.Operator,
+		Repository:        ref.Path,
+		Reference:         ref.Tag,
+		MediaType:         mediaType,
+		Content:           content,
+		Operator:          req.Operator,
+		SizeBytesOverride: actualSize,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("镜像入库失败: %w", err)

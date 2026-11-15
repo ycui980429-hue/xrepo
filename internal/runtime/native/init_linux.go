@@ -240,6 +240,12 @@ func mountEssentialFilesystems() error {
 			return fmt.Errorf("挂载 /dev 失败: %w", err)
 		}
 
+		// 设备节点创建与绑定挂载期间临时清零 umask：
+		// 否则 0o666 会被默认 umask 022 剥成 0o644，非 root 进程
+		// 无法使用 /dev/null 等（nginx worker 即因此异常）。
+		oldUmask := syscall.Umask(0)
+		defer syscall.Umask(oldUmask)
+
 		// 绑定挂载宿主机的基础设备节点。
 		devices := []string{"null", "zero", "full", "random", "urandom", "tty", "console"}
 		for _, device := range devices {
@@ -251,8 +257,18 @@ func mountEssentialFilesystems() error {
 					continue
 				}
 			}
+			// 源节点若带 0644 等受限模式（引擎侧 init 的 umask 遗留），
+			// 绑定挂载后原样透传给容器，先归一到 docker 语义的 0666。
+			_ = os.Chmod(source, 0o666)
 			_ = syscall.Mount(source, target, "", syscall.MS_BIND, "")
 		}
+
+		// stdio 语义链接（与 docker 一致）：镜像内的 /var/log/nginx/access.log
+		// 等符号链接指向 /dev/stdout，缺失时 nginx 等服务日志链路断裂。
+		_ = os.Symlink("/proc/self/fd", "/dev/fd")
+		_ = os.Symlink("/proc/self/fd/0", "/dev/stdin")
+		_ = os.Symlink("/proc/self/fd/1", "/dev/stdout")
+		_ = os.Symlink("/proc/self/fd/2", "/dev/stderr")
 
 		// /dev/pts
 		if err := os.MkdirAll("/dev/pts", 0o755); err == nil {

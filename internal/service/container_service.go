@@ -424,14 +424,25 @@ func (s *ContainerService) resolveImageRef(image string, needPull bool) (string,
 		return "", errs.Newf(codes.ParamInvalid, "镜像不能为空")
 	}
 
-	registryHost := s.cfg.Server.RegistryHost
-	// 已带 registry 前缀（含端口或域名）时保持原样。
-	firstSegment := trimmed
-	if idx := strings.Index(trimmed, "/"); idx > 0 {
-		firstSegment = trimmed[:idx]
+	// docker 语义：官方镜像短名（不含斜杠）自动归一到 library/ 下，
+	// 如 alpine:3.19 → library/alpine:3.19。存储层 normalizeRepositoryName
+	// 对单段仓库名执行同样规则，两侧保持一致才能在 Registry API 中命中。
+	if !strings.Contains(trimmed, "/") {
+		trimmed = "library/" + trimmed
 	}
-	hasRegistry := strings.Contains(firstSegment, ".") ||
-		strings.Contains(firstSegment, ":") || firstSegment == "localhost"
+
+	registryHost := s.cfg.Server.RegistryHost
+	// 已带 registry 前缀时保持原样。
+	//
+	// docker 语义：只有「斜杠前的第一段」含 . 或 : 才视为 registry
+	// （如 127.0.0.1:23567/library/alpine、localhost/foo）。
+	// 纯镜像名 alpine:3.19 里的冒号是标签分隔符，不是 registry 端口，
+	// 不能据此误判，否则短名永远解析不到本仓库。
+	var hasRegistry bool
+	if idx := strings.Index(trimmed, "/"); idx > 0 {
+		firstSegment := trimmed[:idx]
+		hasRegistry = strings.ContainsAny(firstSegment, ".:") || firstSegment == "localhost"
+	}
 
 	fullRef := trimmed
 	if !hasRegistry {

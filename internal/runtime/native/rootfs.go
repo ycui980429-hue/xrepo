@@ -51,10 +51,19 @@ func (e *Engine) prepareRootfs(ctx context.Context, id string, meta *ImageMeta) 
 	workDir := filepath.Join(containerDir, "work")
 	mergedDir := filepath.Join(containerDir, "merged")
 
-	for _, dir := range []string{layersDir, upperDir, workDir, mergedDir} {
+	for _, dir := range []string{layersDir, workDir} {
 		if err := os.MkdirAll(dir, 0o750); err != nil {
 			return "", "", "", fmt.Errorf("创建容器目录失败: %w", err)
 		}
+	}
+	// upperdir 与 merged 必须允许容器内任意用户穿越（x 权限）：
+	// overlayfs 挂载后根目录 inode 沿用 upperdir 的模式，merged 只是挂载点。
+	// 若为 0750，docker exec -u 非 root 时路径解析全部失败（stat 一律 EACCES）。
+	if err := os.MkdirAll(upperDir, 0o755); err != nil {
+		return "", "", "", fmt.Errorf("创建容器目录失败: %w", err)
+	}
+	if err := os.MkdirAll(mergedDir, 0o755); err != nil {
+		return "", "", "", fmt.Errorf("创建容器目录失败: %w", err)
 	}
 
 	// 第一步：逐层解包到独立只读目录。

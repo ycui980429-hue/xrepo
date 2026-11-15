@@ -21,6 +21,8 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+
+	"golang.org/x/sys/unix"
 )
 
 // runExecStageSetns exec 阶段：join 容器的 pid/net/ipc/uts，挂载
@@ -52,9 +54,10 @@ func runExecStageSetns(args []string) error {
 		if step.fd <= 0 {
 			continue
 		}
-		if _, _, errno := syscall.RawSyscall(0x00000173,
-			uintptr(step.fd), step.flag, 0); errno != 0 {
-			return fmt.Errorf("setns %s 失败: %w", step.name, errno)
+		// unix.Setns 按目标架构取正确的系统调用号（arm64=268、amd64=308）。
+		// 此前硬编码 0x173 在 arm64 上不存在，内核返回 ENOSYS。
+		if err := unix.Setns(step.fd, int(step.flag)); err != nil {
+			return fmt.Errorf("setns %s 失败: %w", step.name, err)
 		}
 		_ = syscall.Close(step.fd)
 	}
