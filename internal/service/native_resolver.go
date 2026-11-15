@@ -193,6 +193,11 @@ func (r *imageResolver) PutBlobFromReader(ctx context.Context, reader io.Reader,
 	return digest, nil
 }
 
+// BlobSize 返回数据块体积。
+func (r *imageResolver) BlobSize(ctx context.Context, digest string) (int64, error) {
+	return r.images.BlobSize(digest)
+}
+
 // PutManifestForBuild 构建产物入库（建立仓库与标签）。
 func (r *imageResolver) PutManifestForBuild(ctx context.Context, repository, tag string, content []byte) error {
 	_, err := r.images.PutManifest(ctx, PutManifestRequest{

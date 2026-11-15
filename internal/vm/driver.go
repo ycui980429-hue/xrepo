@@ -16,6 +16,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -555,6 +556,26 @@ func (d *vmDriver) RemoveImage(ctx context.Context, image string, force bool) er
 // 名字全局唯一，作为宿主机侧的 RuntimeId 句柄稳定可用——
 // 此前返回 VM 的内部 UUID，导致后续 start/stop 按 UUID 找不到容器。
 func (d *vmDriver) CreateContainer(ctx context.Context, spec runtime.ContainerSpec) (string, error) {
+	// 卷挂载改写：宿主机目录对 VM 不可见，先同步目录到 VM 引擎，
+	// 再把挂载源替换为 VM 内绝对路径。VM 侧路径（引擎自身可访问）
+	// 与命名卷原样透传。
+	mounts := make([]runtime.VolumeMount, len(spec.Mounts))
+	copy(mounts, spec.Mounts)
+	for i, mount := range mounts {
+		if !filepath.IsAbs(mount.Source) {
+			continue
+		}
+		if _, statErr := os.Stat(mount.Source); statErr != nil {
+			// 宿主机不存在：按 VM 侧路径处理（同步目录、引擎数据路径等）。
+			continue
+		}
+		vmPath, syncErr := d.UploadDir(ctx, mount.Source)
+		if syncErr != nil {
+			return "", fmt.Errorf("同步卷目录 %s 失败: %w", mount.Source, syncErr)
+		}
+		mounts[i].Source = vmPath
+	}
+
 	// 网络模式：bridge/default 在 VM 内改写为 host——veth+bridge 网络
 	// 是 M2 后续增量，当前 VM 内「host 网络」即容器直接绑在 VM 网络栈上，
 	// 配合 vsock 端口转发通道，宿主可以直接访问发布的端口。
@@ -585,7 +606,7 @@ func (d *vmDriver) CreateContainer(ctx context.Context, spec runtime.ContainerSp
 		"networkMode":   networkMode,
 		"workingDir":    spec.WorkingDir,
 		"user":          spec.User,
-		"mounts":        spec.Mounts,
+		"mounts":        mounts,
 		"ports":         ports,
 		"pull":          false,
 		"start":         false,

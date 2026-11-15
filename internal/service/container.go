@@ -22,6 +22,12 @@ import (
 	"github.com/xrepo/xrepo/internal/store"
 )
 
+// BuildRunner 镜像构建能力接口（native 本地构建 / VM 代理构建）。
+type BuildRunner interface {
+	// Build 执行一次镜像构建。
+	Build(ctx context.Context, req BuildRequest) (*BuildResult, error)
+}
+
 // Container 服务容器，聚合全部服务实例，供 API 层注入。
 type Container struct {
 	// Config 配置快照。
@@ -45,8 +51,9 @@ type Container struct {
 	Remote *RemotePullService
 	// RemotePush 远程推送服务（推送到外部 Registry）。
 	RemotePush *RemotePushService
-	// Build 镜像构建服务（Dockerfile 子集），driver 非 native 时为 nil。
-	Build *BuildService
+	// Build 镜像构建服务（Dockerfile 子集），driver 不支持构建时为 nil。
+	// native 走本地引擎，vm 走「上下文同步 → VM 内构建 → 回灌」链路。
+	Build BuildRunner
 	// Compose 多容器编排服务。
 	Compose *ComposeService
 	// Export 导出服务。
@@ -136,9 +143,12 @@ func NewContainer(ctx context.Context, cfg *config.Config) (*Container, error) {
 
 	container.Compose = NewComposeService(container.Container, container.Audit)
 
-	// 构建服务：native 驱动下直接复用同一引擎（共享层存储）。
+	// 构建服务：native 驱动下直接复用同一引擎（共享层存储）；
+	// VM 驱动下走「上下文同步 → VM 内构建 → 产物回灌」链路。
 	if nativeDriver, ok := driver.(*native.Driver); ok {
 		container.Build = NewBuildService(nativeDriver.Engine(), container.Audit)
+	} else if vmCapable, ok := driver.(VMBuildDriver); ok {
+		container.Build = NewVMBuildService(vmCapable, container.Import, container.Audit)
 	}
 
 	if err := container.bootstrap(ctx); err != nil {
@@ -205,10 +215,13 @@ func (c *Container) StartBackground() func() {
 		}
 	}()
 
-	// 应用退出时停止 VM（macOS 内嵌虚拟机），保证 VM 干净关闭。
-	if err := stopVM(); err != nil {
-		logx.Warn("停止 VM 失败", "err", err)
+	// 返回的停止函数在应用退出时调用：同步关闭 VM（macOS 内嵌虚拟机），
+	// 保证 VM 干净关闭。此前误在启动时立即 stopVM，导致服务端每次重启
+	// 都杀掉 VM，容器状态全部丢失（已丢失）。
+	return func() {
+		close(stopCh)
+		if err := stopVM(); err != nil {
+			logx.Warn("停止 VM 失败", "err", err)
+		}
 	}
-
-	return func() { close(stopCh) }
 }

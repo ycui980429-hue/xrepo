@@ -63,4 +63,7 @@ type ImageResolver interface {
 	PutManifestForBuild(ctx context.Context, repository, tag string, content []byte) error
 	// OpenConfigBlob 打开镜像配置 blob（构建继承基础镜像配置）。
 	OpenConfigBlob(ctx context.Context, digest string) (io.ReadCloser, error)
+	// BlobSize 返回数据块体积（构建提交 manifest 时必须填写描述符
+	// Size——OCI 规范必填，导出/分发路径依赖它与实际内容一致）。
+	BlobSize(ctx context.Context, digest string) (int64, error)
 }

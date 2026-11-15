@@ -912,7 +912,8 @@ func TestResolveImageRef(t *testing.T) {
 		wantExpr string
 	}{
 		{input: "library/nginx:1.25", wantExpr: "127.0.0.1:9090/library/nginx:1.25"},
-		{input: "nginx", wantExpr: "127.0.0.1:9090/nginx"},
+		// docker 语义：官方镜像短名归一到 library/（与存储层规则一致）。
+		{input: "nginx", wantExpr: "127.0.0.1:9090/library/nginx"},
 		{input: "127.0.0.1:9090/library/redis:7", wantExpr: "127.0.0.1:9090/library/redis:7"},
 		{input: "docker.io/library/busybox:1.36", wantExpr: "docker.io/library/busybox:1.36"},
 	}

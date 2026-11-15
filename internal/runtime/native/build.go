@@ -296,10 +296,20 @@ func (e *Engine) Build(ctx context.Context, req BuildRequest) (string, error) {
 		MediaType:     oci.MediaTypeOCIManifest,
 		Config:        oci.Descriptor{MediaType: oci.MediaTypeOCIConfig, Digest: configDigest},
 	}
+	// 描述符 Size 为 OCI 规范必填：此前留空（序列化为 0），
+	// docker-archive 导出按 0 写 tar 头，实际内容超长即报
+	// "archive/tar: write too long"。
+	if configSize, sizeErr := e.resolver.BlobSize(ctx, configDigest); sizeErr == nil {
+		manifest.Config.Size = configSize
+	}
 	for _, digest := range layerDigests {
-		manifest.Layers = append(manifest.Layers, oci.Descriptor{
+		descriptor := oci.Descriptor{
 			MediaType: oci.MediaTypeOCILayerGzip, Digest: digest,
-		})
+		}
+		if layerSize, sizeErr := e.resolver.BlobSize(ctx, digest); sizeErr == nil {
+			descriptor.Size = layerSize
+		}
+		manifest.Layers = append(manifest.Layers, descriptor)
 	}
 	manifestJSON, err := json.Marshal(manifest)
 	if err != nil {

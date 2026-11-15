@@ -242,7 +242,7 @@ func copyFilePreserveMode(src, dst string, mode os.FileMode) error {
 	}
 	defer func() { _ = input.Close() }()
 
-	if err := os.MkdirAll(filepath.Dir(dst), 0o750); err != nil {
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return err
 	}
 	_ = os.Remove(dst)
@@ -436,7 +436,9 @@ func unpackLayer(reader io.Reader, targetDir string) error {
 			if header.Size > maxLayerEntryBytes {
 				return fmt.Errorf("%w: 文件 %s 超过体积上限", ErrLayerUnsafe, name)
 			}
-			if err := os.MkdirAll(filepath.Dir(target), 0o750); err != nil {
+			// 隐式父目录必须 0755：这些目录会以 overlayfs 目录项参与合并，
+			// 若用 0750 会遮蔽基础镜像的可穿越权限（非 root 进程全部 EACCES）。
+			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 				return fmt.Errorf("创建父目录失败: %w", err)
 			}
 			if err := writeRegularFile(tarReader, target, header); err != nil {
@@ -444,7 +446,7 @@ func unpackLayer(reader io.Reader, targetDir string) error {
 			}
 
 		case tar.TypeSymlink:
-			if err := os.MkdirAll(filepath.Dir(target), 0o750); err != nil {
+			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 				return fmt.Errorf("创建父目录失败: %w", err)
 			}
 			_ = os.Remove(target)
@@ -458,7 +460,7 @@ func unpackLayer(reader io.Reader, targetDir string) error {
 			if !strings.HasPrefix(linkTarget, filepath.Clean(targetDir)+string(filepath.Separator)) {
 				return fmt.Errorf("%w: 硬链接 %s 指向层外", ErrLayerUnsafe, name)
 			}
-			if err := os.MkdirAll(filepath.Dir(target), 0o750); err != nil {
+			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 				return fmt.Errorf("创建父目录失败: %w", err)
 			}
 			_ = os.Remove(target)
@@ -501,7 +503,7 @@ func handleWhiteout(targetDir, whiteoutName string) error {
 	// opaque 标记：清空目录内容。overlayfs 用 trusted.overlay.opaque xattr。
 	if base == ".wh..wh..opq" {
 		dirPath := filepath.Join(targetDir, dir)
-		if err := os.MkdirAll(dirPath, 0o750); err != nil {
+		if err := os.MkdirAll(dirPath, 0o755); err != nil {
 			return fmt.Errorf("创建 opaque 目录失败: %w", err)
 		}
 		// 设置 xattr 需要 CAP_SYS_ADMIN，失败时退回创建占位文件。
@@ -515,7 +517,7 @@ func handleWhiteout(targetDir, whiteoutName string) error {
 	// 普通 whiteout：在目标位置创建字符设备 0:0（overlayfs 识别为删除标记）。
 	removedName := strings.TrimPrefix(base, ".wh.")
 	target := filepath.Join(targetDir, dir, removedName)
-	if err := os.MkdirAll(filepath.Dir(target), 0o750); err != nil {
+	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 		return fmt.Errorf("创建 whiteout 父目录失败: %w", err)
 	}
 	_ = os.RemoveAll(target)

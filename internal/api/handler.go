@@ -123,6 +123,8 @@ func (h *Handler) Register(group *gin.RouterGroup) {
 		// 管理员专属。
 		admin := authed.Group("", AdminRequired())
 		{
+			// VM 文件同步：宿主机把卷目录/构建上下文打包推送到引擎侧。
+			admin.POST("/agent/upload", h.AgentUpload)
 			admin.GET("/users", h.ListUsers)
 			admin.POST("/users", h.CreateUser)
 			admin.GET("/users/:id", h.GetUser)
