@@ -73,6 +73,46 @@ type PutManifestResult struct {
 //
 // 校验要点：
 //   - 内容摘要必须可计算且与客户端声明的 reference（若为摘要）一致；
+
+// computeImageSize 从 manifest 内容计算镜像总大小。
+//
+// 单 manifest：所有层 + 配置 blob 的体积之和。
+// 多架构 index：所有子 manifest 的体积之和（近似值）。
+func computeImageSize(content []byte, mediaType string) int64 {
+	total := int64(len(content))
+	if oci.IsIndexMediaType(mediaType) {
+		var index oci.Index
+		if json.Unmarshal(content, &index) == nil {
+			for _, m := range index.Manifests {
+				total += m.Size
+			}
+		}
+		return total
+	}
+	var manifest oci.Manifest
+	if json.Unmarshal(content, &manifest) == nil {
+		total += manifest.Config.Size
+		for _, l := range manifest.Layers {
+			total += l.Size
+		}
+	}
+	return total
+}
+
+// computeManifestLayerSize 单 manifest 的层+配置总大小。
+func computeManifestLayerSize(content []byte) int64 {
+	var manifest oci.Manifest
+	if json.Unmarshal(content, &manifest) != nil {
+		return int64(len(content))
+	}
+	total := int64(len(content))
+	total += manifest.Config.Size
+	for _, l := range manifest.Layers {
+		total += l.Size
+	}
+	return total
+}
+
 //   - manifest 引用的 config 与层必须已存在于存储中（先推层后推清单）；
 //   - index 引用的子 manifest 必须已存在。
 func (s *ImageService) PutManifest(ctx context.Context, req PutManifestRequest) (*PutManifestResult, error) {
@@ -164,7 +204,7 @@ func (s *ImageService) PutManifest(ctx context.Context, req PutManifestRequest) 
 			Name:           tagName,
 			Digest:         digest,
 			MediaType:      mediaType,
-			SizeBytes:      int64(len(req.Content)),
+			SizeBytes:      computeImageSize(req.Content, mediaType),
 			Platform:       platform.String(),
 			Architecture:   platformArch(platform),
 			Os:             platformOs(platform),

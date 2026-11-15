@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"encoding/json"
+	"strings"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -242,6 +244,12 @@ func (a *App) runRmi(args []string) int {
 	}
 
 	for _, ref := range flags.Args() {
+		// docker rmi 语义：支持按镜像 ID（短摘要）删除。
+		if isShortImageId(ref) && !strings.Contains(ref, "/") {
+			a.deleteImageById(client, ref, *force)
+			continue
+		}
+
 		repo, tag, err := parseImageRef(ref)
 		if err != nil {
 			fmt.Fprintf(a.stderr, "%v\n", err)
@@ -360,3 +368,63 @@ func (a *App) runSystemDf(args []string) int {
 	return ExitOk
 }
 
+
+// isShortImageId 判断是否为镜像 ID（12+ 位十六进制，无斜杠无冒号）。
+func isShortImageId(s string) bool {
+	if len(s) < 12 || strings.ContainsAny(s, "/:@") {
+		return false
+	}
+	for _, r := range s {
+		if !((r >= '0' && r <= '9') || (r >= 'a' && r <= 'f') || (r >= 'A' && r <= 'F')) {
+			return false
+		}
+	}
+	return true
+}
+
+// deleteImageById 按镜像摘要短 ID 删除（搜索所有仓库匹配的标签）。
+func (a *App) deleteImageById(client *apiClient, shortId string, force bool) {
+	resp, err := client.do(http.MethodGet, "/api/v1/images?pageSize=500", nil, "")
+	if err != nil {
+		fmt.Fprintf(a.stderr, "查询镜像列表失败：%v\n", err)
+		return
+	}
+	var data struct {
+		Items []struct {
+			Repository string `json:"repository"`
+			Tag        string `json:"tag"`
+			Digest     string `json:"digest"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(resp.Data, &data); err != nil {
+		fmt.Fprintf(a.stderr, "解析镜像列表失败：%v\n", err)
+		return
+	}
+
+	matched := false
+	for _, item := range data.Items {
+		digest := strings.TrimPrefix(item.Digest, "sha256:")
+		if strings.HasPrefix(digest, shortId) {
+			matched = true
+			if !force {
+				confirmed, _ := confirmAction(fmt.Sprintf("确认删除镜像 %s:%s ？[y/N]: ",
+					item.Repository, item.Tag))
+				if !confirmed {
+					fmt.Fprintln(a.stdout, "已取消")
+					continue
+				}
+			}
+			delResp, delErr := client.do(http.MethodDelete,
+				fmt.Sprintf("/api/v1/repositories/%s/tags/%s",
+					url.PathEscape(item.Repository), url.PathEscape(item.Tag)), nil, "")
+			if delErr != nil {
+				fmt.Fprintf(a.stderr, "删除 %s:%s 失败：%v\n", item.Repository, item.Tag, delErr)
+				continue
+			}
+			fmt.Fprintf(a.stdout, "已删除镜像 %s:%s（%s）\n", item.Repository, item.Tag, delResp.Message)
+		}
+	}
+	if !matched {
+		fmt.Fprintf(a.stderr, "找不到 ID 为 %s 的镜像\n", shortId)
+	}
+}

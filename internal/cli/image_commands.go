@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -345,7 +346,7 @@ func (a *App) runPull(args []string) int {
 		return a.runRemotePush(flags.Arg(0), flags.Arg(1), *remoteUser, *remotePass, client)
 	}
 
-	// 不带 -f：从外部仓库远程拉取入库。
+	// 不带 -f：服务端远程拉取（SSE 流式返回进度，CLI 实时渲染）。
 	payload := map[string]string{
 		"image":    reference,
 		"platform": *platform,
@@ -356,34 +357,57 @@ func (a *App) runPull(args []string) int {
 		payload["password"] = *remotePass
 	}
 
-	fmt.Fprintf(a.stdout, "正在从外部仓库拉取 %s（大镜像可能需要数分钟）...\n", reference)
-	resp, err := client.doJson(http.MethodPost, "/api/v1/images/remote-pull", payload)
-	if err != nil {
-		fmt.Fprintf(a.stderr, "远程拉取失败：%v\n", err)
-		fmt.Fprintf(a.stderr, "提示：直连 Docker Hub 不通时可用 --mirror 指定镜像源，\n")
-		fmt.Fprintf(a.stderr, "如 --mirror docker.m.daocloud.io（内网可指向私有镜像代理）\n")
+	httpClient := &http.Client{Timeout: 0}
+	body, _ := json.Marshal(payload)
+	req, _ := http.NewRequest(http.MethodPost,
+		client.baseUrl+"/api/v1/images/remote-pull", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+client.token)
+
+	httpResp, httpErr := httpClient.Do(req)
+	if httpErr != nil {
+		fmt.Fprintf(a.stderr, "连接服务端失败：%v\n", httpErr)
 		return ExitFailure
 	}
+	defer func() { _ = httpResp.Body.Close() }()
 
-	// 解析结果明细（Data 为原始 JSON，按字段解出）。
-	var data struct {
-		Repository    string `json:"repository"`
-		Tag           string `json:"tag"`
-		Digest        string `json:"digest"`
-		Platform      string `json:"platform"`
-		LayersPulled  int    `json:"layersPulled"`
-		LayersSkipped int    `json:"layersSkipped"`
-		Source        string `json:"source"`
-	}
-	if err := json.Unmarshal(resp.Data, &data); err != nil {
-		fmt.Fprintf(a.stderr, "解析结果失败：%v\n", err)
-		return ExitFailure
+	// 读取 SSE 流（每行一个 JSON 进度事件），最后一行为最终结果。
+	decoder := json.NewDecoder(httpResp.Body)
+	var finalResult map[string]any
+	for {
+		var event struct {
+			Type    string         `json:"type"`
+			Layer   string         `json:"layer"`
+			Status  string         `json:"status"`
+			Message string         `json:"message"`
+			Result  map[string]any `json:"result"`
+		}
+		if err := decoder.Decode(&event); err != nil {
+			break
+		}
+		switch event.Type {
+		case "progress":
+			fmt.Fprintf(a.stdout, "%s\n", event.Message)
+		case "result":
+			finalResult = event.Result
+		case "error":
+			fmt.Fprintf(a.stderr, "拉取失败：%s\n", event.Message)
+			return ExitFailure
+		}
 	}
 
-	fmt.Fprintf(a.stdout, "%s\n", resp.Message)
-	fmt.Fprintf(a.stdout, "已入库：%s:%s（来源 %s，平台 %s，新下载 %d 块 / 跳过 %d 块，摘要 %s）\n",
-		data.Repository, data.Tag, data.Source, data.Platform,
-		data.LayersPulled, data.LayersSkipped, data.Digest)
+	if finalResult != nil {
+		repo, _ := finalResult["repository"].(string)
+		tag, _ := finalResult["tag"].(string)
+		digest, _ := finalResult["digest"].(string)
+		platform, _ := finalResult["platform"].(string)
+		pulled, _ := finalResult["layersPulled"].(float64)
+		skipped, _ := finalResult["layersSkipped"].(float64)
+		source, _ := finalResult["source"].(string)
+		fmt.Fprintf(a.stdout, "已入库：%s:%s（来源 %s，平台 %s，新下载 %d 块 / 跳过 %d 块）\n",
+			repo, tag, source, platform, int(pulled), int(skipped))
+		fmt.Fprintf(a.stdout, "摘要：%s\n", digest)
+	}
 	return ExitOk
 }
 
