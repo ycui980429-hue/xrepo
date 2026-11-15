@@ -12,7 +12,6 @@ import (
 	"os"
 	"strings"
 
-	"github.com/xrepo/xrepo/internal/version"
 )
 
 // 全局退出码，便于脚本判断。
