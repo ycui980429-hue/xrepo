@@ -826,6 +826,7 @@ bodyChildren.push(numbered("maint-steps", "在 Word 或 WPS 中打开核对目�
 bodyChildren.push(h2("14.3 版本记录"));
 bodyChildren.push(tableCaption("表 14-2 版本记录"));
 bodyChildren.push(bizTable(["日期", "文档版本", "xrepo 版本", "变更摘要"], [16, 14, 16, 54], [
+  ["2026-11-08", "V1.8", "1.0.0", "Docker CLI 全套对标：ps(-a/-q/-n/-l/默认仅运行中/列序对齐 docker)、rm(容器感知分发+-f)、rmi(-f+按镜像短 ID 删除)、run(-d/--rm/-i/-t/-q/--entrypoint)、exec(setns 进入容器 namespace 执行，-u/-w/-e)、top、rename、wait、port、kill、container/image/system prune、login(-p+位置参数)、version(Client/Server 两段式)；镜像大小修正（从 manifest 层+配置体积之和计算）；拉取进度 SSE 流式输出"],
   ["2026-11-08", "V1.7", "1.0.0", "M3 补全：RUN 指令（复用运行时 rootfs 准备与容器 init，写入自动成层，含 whiteout 规范转换）与多阶段构建（FROM ... AS，复用前一阶段层链与配置）；实测 RUN 写入文件与 ENV 在运行期全部生效"],
   ["2026-11-08", "V1.6", "1.0.0", "M4 桌面端对齐 Docker Desktop（新增卷/网络/设置页）；M6 安全基线（capabilities 白名单 + no_new_privs，CapEff 由全开裁剪为 a8046dff，容器功能不受影响）；全部安装包重打（DMG + 离线包 ×2 + deb/rpm ×2）"],
   ["2026-11-08", "V1.5", "1.0.0", "M2/M6 网络与编排：自研 bridge 网络（xrepo0 网桥 + 每容器 veth + IP 分配 + nftables MASQUERADE 出站与 DNAT 端口映射，容器间互访实测通过）；compose 子集（多容器编排，depends_on 拓扑排序，三容器联动验收通过）"],
