@@ -500,6 +500,10 @@ type ContainerView struct {
 	Ports []runtime.PortBinding `json:"ports"`
 	// RestartPolicy 重启策略。
 	RestartPolicy string `json:"restartPolicy"`
+	// Command 启动命令（JSON 数组字符串）。
+	Command string `json:"command"`
+	// NetworkMode 网络模式。
+	NetworkMode string `json:"networkMode"`
 	// Operator 部署人。
 	Operator string `json:"operator"`
 	// CreatedAt 部署时间。
@@ -525,6 +529,8 @@ func (s *ContainerService) toView(ctx context.Context, record *model.Container) 
 		StateLabel:    stateLabel(record.State),
 		Status:        record.Status,
 		RestartPolicy: record.RestartPolicy,
+		Command:     record.CommandJson,
+		NetworkMode: record.NetworkMode,
 		Operator:      record.Operator,
 		CreatedAt:     record.CreatedAt,
 		Limits: runtime.ResourceLimits{

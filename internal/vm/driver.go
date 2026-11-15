@@ -273,6 +273,45 @@ func (d *vmDriver) currentToken() string {
 	return d.authToken
 }
 
+// ExecContainer 把 exec 请求转发给 VM 内引擎（docker exec 语义）。
+func (d *vmDriver) ExecContainer(ctx context.Context, idOrName string,
+	command []string, user, workdir string, env []string) (string, int, error) {
+	payload := map[string]any{
+		"command": command, "user": user, "workdir": workdir, "env": env,
+	}
+	status, content, err := d.request(ctx, http.MethodPost,
+		"/api/v1/containers/"+idOrName+"/exec", mustJSON(payload))
+	if err != nil {
+		return "", -1, fmt.Errorf("exec 请求失败: %w", err)
+	}
+	if status != http.StatusOK {
+		return "", -1, fmt.Errorf("exec 返回 HTTP %d: %s", status, string(content))
+	}
+	var data struct {
+		Data struct {
+			Output   string `json:"output"`
+			ExitCode int    `json:"exitCode"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(content, &data); err != nil {
+		return "", -1, err
+	}
+	return data.Data.Output, data.Data.ExitCode, nil
+}
+
+// RenameContainer 把重命名请求转发给 VM 内引擎。
+func (d *vmDriver) RenameContainer(ctx context.Context, idOrName, newName string) error {
+	status, content, err := d.request(ctx, http.MethodPost,
+		"/api/v1/containers/"+idOrName+"/rename", mustJSON(map[string]string{"newName": newName}))
+	if err != nil {
+		return fmt.Errorf("rename 请求失败: %w", err)
+	}
+	if status != http.StatusOK {
+		return fmt.Errorf("rename 返回 HTTP %d: %s", status, string(content))
+	}
+	return nil
+}
+
 // Ping 探测 VM 容器能力。
 //
 // 语义：macOS 上自研引擎跑在 Linux 虚拟机里（与 Docker Desktop 同构），
@@ -812,4 +851,13 @@ func (d *vmDriver) acceptForward(listener net.Listener, targetPort int) {
 			<-done
 		}()
 	}
+}
+
+// mustJSON 序列化为 JSON 字节（出错时返回空对象，请求会带默认值）。
+func mustJSON(payload any) []byte {
+	data, err := json.Marshal(payload)
+	if err != nil {
+		return []byte("{}")
+	}
+	return data
 }

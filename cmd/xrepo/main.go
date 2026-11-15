@@ -29,5 +29,15 @@ func main() {
 		return
 	}
 
+	// 容器 exec 阶段：re-exec 进入容器各命名空间后执行命令
+	// （docker exec 语义），同样必须先于一切初始化。
+	if native.IsExecStage(os.Args) {
+		if err := native.RunExecStage(os.Args); err != nil {
+			fmt.Fprintf(os.Stderr, "容器内执行失败: %v\n", err)
+			os.Exit(127)
+		}
+		return
+	}
+
 	os.Exit(cli.New().Run(os.Args[1:]))
 }

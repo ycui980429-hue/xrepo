@@ -89,6 +89,13 @@ func (h *Handler) Register(group *gin.RouterGroup) {
 		authed.POST("/images/build", h.BuildImage)
 
 		// 多容器编排（compose 子集）。
+
+		// 容器操作补充（docker 对标）：rename / top / prune。
+		authed.POST("/containers/:name/rename", h.ContainerRename)
+		authed.POST("/containers/:name/top", h.ContainerTop)
+		authed.POST("/containers/prune", h.ContainerPrune)
+
+		// 多容器编排（compose 子集）。
 		authed.POST("/compose/up", h.ComposeUp)
 		authed.POST("/compose/down", h.ComposeDown)
 		authed.GET("/images/import/tasks", h.ListImportTasks)

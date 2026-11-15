@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"net/http"
 	"fmt"
 	"net/url"
 	"os"
@@ -175,6 +176,7 @@ func (a *App) runRemove(args []string) int {
 	flags := a.newFlagSet("rm", "删除仓库或标签")
 	tag := flags.String("tag", "", "标签名；不指定则删除整个仓库")
 	force := flags.Bool("force", false, "跳过确认提示")
+	flags.BoolVar(force, "f", false, "--force 的短参数（docker rm 语法）")
 	server := flags.String("server", "", "服务端地址")
 	username := flags.String("username", "", "用户名")
 	password := flags.String("password", "", "密码")
@@ -189,9 +191,23 @@ func (a *App) runRemove(args []string) int {
 		reference = flags.Arg(0)
 	}
 	if reference == "" {
-		fmt.Fprintln(a.stderr, "缺少待删除的仓库或镜像引用")
+		fmt.Fprintln(a.stderr, "缺少待删除的仓库、镜像引用或容器名")
 		flags.Usage()
 		return ExitUsage
+	}
+
+	// docker 语义：rm 的参数若是容器名 → 删除容器（-f 跳过确认）。
+	// 探测方式：GET /containers/<名字> 命中即视为容器。
+	probeClient, probeErr := a.clientFor(globalOptions{
+		Server: *server, Username: *username, Password: *password, ConfigPath: *configPath,
+	})
+	if probeErr == nil {
+		if probeResp, probeDoErr := probeClient.do(http.MethodGet,
+			"/api/v1/containers/"+reference, nil, ""); probeDoErr == nil &&
+			probeResp.Code == 0 {
+			// 是容器：交给 containerAction（原始 args 含 -f 等 flag）。
+			return a.containerAction("rm", args)
+		}
 	}
 
 	repository, parsedTag, err := parseImageRef(reference)

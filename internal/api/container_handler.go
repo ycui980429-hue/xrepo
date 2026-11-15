@@ -219,9 +219,23 @@ func (h *Handler) ContainerLogs(c *gin.Context) {
 // 实现复杂度较高，暂返回明确提示而非静默失败。
 // 后续通过 /proc/<pid>/ns/* + nsenter 模式实现。
 func (h *Handler) ExecContainer(c *gin.Context) {
-	respondError(c, errs.Newf(codes.UnsupportedFormat,
-		"容器内执行命令（exec）暂未实现，将在后续版本提供。"+
-			"可通过 xrepo container logs 查看输出"))
+	var req struct {
+		Command []string `json:"command" binding:"required"`
+		User    string   `json:"user"`
+		WorkDir string   `json:"workdir"`
+		Env     []string `json:"env"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		respondError(c, errs.Newf(codes.ParamInvalid, "请求参数不合法：%v", err))
+		return
+	}
+	output, exitCode, err := h.services.Container.ContainerExec(
+		c.Request.Context(), c.Param("name"), req.Command, req.User, req.WorkDir, req.Env)
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+	resp.Ok(c, gin.H{"output": output, "exitCode": exitCode})
 }
 
 // ContainerStats 读取容器资源占用。

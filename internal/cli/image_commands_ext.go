@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"strings"
 )
 
 // imageEntry 跨仓库镜像条目。
@@ -361,42 +360,3 @@ func (a *App) runSystemDf(args []string) int {
 	return ExitOk
 }
 
-// runExec 在容器内执行命令（对标 docker exec）。
-func (a *App) runExec(args []string) int {
-	flags := a.newFlagSet("exec", "在容器内执行命令（对标 docker exec）")
-	server := flags.String("server", "", "服务端地址")
-	username := flags.String("username", "", "用户名")
-	password := flags.String("password", "", "密码")
-	configPath := flags.String("config", "", "客户端配置文件路径")
-
-	if code, ok := a.parseFlags(flags, args); !ok {
-		return code
-	}
-
-	if flags.NArg() < 2 {
-		fmt.Fprintln(a.stderr, "用法：xrepo exec <容器名> <命令> [参数...]")
-		return ExitUsage
-	}
-
-	containerName := flags.Arg(0)
-	command := strings.Join(flags.Args()[1:], " ")
-
-	client, err := a.clientFor(globalOptions{
-		Server: *server, Username: *username, Password: *password, ConfigPath: *configPath,
-	})
-	if err != nil {
-		fmt.Fprintf(a.stderr, "%v\n", err)
-		return ExitFailure
-	}
-
-	resp, err := client.doJson(http.MethodPost,
-		fmt.Sprintf("/api/v1/containers/%s/exec", url.PathEscape(containerName)),
-		map[string]string{"command": command})
-	if err != nil {
-		fmt.Fprintf(a.stderr, "exec 失败：%v\n", err)
-		return ExitFailure
-	}
-
-	fmt.Fprintln(a.stdout, resp.Message)
-	return ExitOk
-}

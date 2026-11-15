@@ -94,6 +94,13 @@ func (s *ContainerStore) UpdateState(ctx context.Context, id, state, status stri
 }
 
 // Delete 删除容器记录。
+// UpdateName 更新容器名（rename 场景）。
+func (s *ContainerStore) UpdateName(ctx context.Context, id, name string) error {
+	_, err := s.db.ExecContext(ctx,
+		"UPDATE t_container SET name = ? WHERE id = ?", name, id)
+	return err
+}
+
 func (s *ContainerStore) Delete(ctx context.Context, id string) error {
 	res, err := s.db.ExecContext(ctx, `DELETE FROM t_container WHERE id = ?`, id)
 	if err != nil {

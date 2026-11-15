@@ -466,3 +466,25 @@ func topoSort(services map[string]*composeService) ([]string, error) {
 
 // 确保 os 在包内被使用（文件读取由上层完成）。
 var _ = os.ReadFile
+
+// PruneExited 清理所有已退出的容器（docker container prune 语义）。
+//
+// 返回删除的数量；单个容器删除失败时跳过并继续（尽力而为）。
+func (s *ContainerService) PruneExited(ctx context.Context, operator string) (int, error) {
+	views, _, err := s.containers.List(ctx, "exited", "", 1, 1000)
+	if err != nil {
+		return 0, errs.Wrap(codes.DatabaseError, err)
+	}
+	removed := 0
+	for _, view := range views {
+		if _, err := s.Act(ctx, view.Name, ActionRemove, operator, ""); err != nil {
+			continue
+		}
+		removed++
+	}
+	s.audit.Record(ctx, AuditEntry{
+		Username: operator, Action: "container.prune", Resource: "containers",
+		Result: "success", Detail: fmt.Sprintf("清理 %d 个已退出容器", removed),
+	})
+	return removed, nil
+}

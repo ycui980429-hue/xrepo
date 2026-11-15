@@ -168,6 +168,7 @@ func (a *App) Run(args []string) int {
 		return a.runContainer(rest)
 	case "ps":
 		return a.runContainer(append([]string{"ls"}, rest...))
+		return a.runContainer(append([]string{"ls"}, rest...))
 	case "stop":
 		return a.runContainer(append([]string{"stop"}, rest...))
 	case "start":
@@ -188,7 +189,22 @@ func (a *App) Run(args []string) int {
 		return a.runRepo(rest)
 	case "compose":
 		return a.runCompose(rest)
+	case "kill":
+		return a.runKill(rest)
+	case "exec":
+		return a.runExec(rest)
+	case "top":
+		return a.runTop(rest)
+	case "rename":
+		return a.runRename(rest)
+	case "wait":
+		return a.runWait(rest)
+	case "port":
+		return a.runPort(rest)
 	case "build":
+		return a.runBuild(rest)
+	case "prune":
+		return a.runSystemPrune(rest)
 		return a.runBuild(rest)
 	case "images":
 		return a.runImages(rest)
@@ -206,8 +222,6 @@ func (a *App) Run(args []string) int {
 		}
 		fmt.Fprintln(a.stderr, "用法: xrepo system df")
 		return ExitUsage
-	case "exec":
-		return a.runExec(rest)
 	case "inspect":
 		return a.runInspectCommand(rest)
 	case "status":
@@ -237,6 +251,7 @@ func (a *App) Run(args []string) int {
 	case "config":
 		return a.runConfig(rest)
 	case "version", "-v", "--version":
+		return a.runVersionDockerStyle(rest)
 		fmt.Fprintln(a.stdout, version.Info())
 		return ExitOk
 	case "help", "-h", "--help":

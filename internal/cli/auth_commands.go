@@ -58,7 +58,13 @@ func (a *App) runLogin(args []string) int {
 	server := flags.String("server", "", "服务端地址，如 http://127.0.0.1:9090")
 	username := flags.String("username", "admin", "用户名")
 	password := flags.String("password", "", "密码（不传则交互输入）")
+	flags.StringVar(password, "p", *password, "--password 的短参数（docker login 语法）")
 	configPath := flags.String("config", "", "客户端配置文件路径，默认 ~/.xrepo/config.json")
+
+	// docker 语义：位置参数即服务端地址（docker login localhost:8080）。
+	if flags.NArg() > 0 && *server == "" {
+		*server = normalizeServer(flags.Arg(0))
+	}
 
 	if code, ok := a.parseFlags(flags, args); !ok {
 		return code

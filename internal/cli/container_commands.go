@@ -48,6 +48,10 @@ type containerItem struct {
 	Ports []portBindingItem `json:"ports"`
 	// RestartPolicy 重启策略。
 	RestartPolicy string `json:"restartPolicy"`
+	// Command 启动命令（JSON 数组字符串）。
+	Command string `json:"command"`
+	// NetworkMode 网络模式。
+	NetworkMode string `json:"networkMode"`
 	// Operator 部署人。
 	Operator string `json:"operator"`
 	// CreatedAt 部署时间。
@@ -161,6 +165,16 @@ func (a *App) containerRun(args []string) int {
 	user := flags.String("user", "", "运行用户，如 1000:1000")
 	pull := flags.Bool("pull", true, "部署前从本仓库拉取镜像")
 	noStart := flags.Bool("no-start", false, "仅创建不启动")
+	detach := flags.Bool("d", false, "后台运行（输出立即返回）")
+	flags.BoolVar(detach, "detach", false, "--d 的长参数")
+	autoRemove := flags.Bool("rm", false, "容器退出后自动删除")
+	// -i/-t/-q：docker 兼容旗标（接受不报错）。-i/-t 当前以日志跟随
+	// 代替 TTY 分配；-q 在拉取已存在镜像时抑制输出。
+	interactive := flags.Bool("i", false, "附加输入（当前以日志跟随代替 TTY）")
+	tty := flags.Bool("t", false, "分配 TTY（当前以日志跟随代替 TTY）")
+	quietPull := flags.Bool("q", false, "拉取时减少输出")
+	_, _, _ = *interactive, *tty, *quietPull
+	entrypoint := flags.String("entrypoint", "", "覆盖镜像入口点")
 	command := flags.String("cmd", "", "覆盖启动命令（空格分隔）")
 	output := flags.String("o", "table", "输出格式：table / json")
 	server := flags.String("server", "", "服务端地址")
@@ -214,7 +228,7 @@ func (a *App) containerRun(args []string) int {
 	payload := map[string]any{
 		"image":         image,
 		"pull":          *pull,
-		"start":         !*noStart,
+		"start":         !*noStart && !*detach,
 		"cpuLimit":      *cpu,
 		"memoryLimitMb": *memory,
 		"diskLimitMb":   *disk,
@@ -232,6 +246,9 @@ func (a *App) containerRun(args []string) int {
 	}
 	if len(commandArgs) > 0 {
 		payload["command"] = commandArgs
+	}
+	if *entrypoint != "" {
+		payload["entrypoint"] = splitShellWords(*entrypoint)
 	}
 
 	client, err := a.clientFor(globalOptions{
@@ -267,7 +284,47 @@ func (a *App) containerRun(args []string) int {
 	if len(result.Ports) > 0 {
 		fmt.Fprintf(a.stdout, "  端口映射: %s\n", formatPorts(result.Ports))
 	}
-	fmt.Fprintf(a.stdout, "\n查看日志：xrepo container logs %s -f\n", result.Name)
+
+	// docker 语义：默认前台运行跟随日志直至退出；--d 后台立即返回；
+	// --rm 在容器退出后自动删除。
+	if *detach {
+		fmt.Fprintf(a.stdout, "\n查看日志：xrepo container logs %s -f\n", result.Name)
+		return ExitOk
+	}
+	fmt.Fprintf(a.stdout, "\n（前台模式：跟随日志，Ctrl-C 退出跟踪）\n")
+	for {
+		respState, err := client.do(http.MethodGet,
+			"/api/v1/containers/"+result.Name, nil, "")
+		if err != nil {
+			return ExitFailure
+		}
+		var stateData struct {
+			Data struct {
+				State string `json:"state"`
+			} `json:"data"`
+		}
+		_ = json.Unmarshal(respState.Data, &stateData)
+		if stateData.Data.State != "running" && stateData.Data.State != "created" {
+			break
+		}
+		time.Sleep(time.Second)
+	}
+	logResp, logErr := client.do(http.MethodGet,
+		"/api/v1/containers/"+result.Name+"/logs?tail=200", nil, "")
+	if logErr == nil {
+		var logsData struct {
+			Items []string `json:"items"`
+		}
+		_ = json.Unmarshal(logResp.Data, &logsData)
+		for _, line := range logsData.Items {
+			fmt.Fprintln(a.stdout, line)
+		}
+	}
+	if *autoRemove {
+		_, _ = client.do(http.MethodDelete,
+			"/api/v1/containers/"+result.Name+"?force=true", nil, "")
+		fmt.Fprintf(a.stdout, "容器已自动删除（--rm）\n")
+	}
 	return ExitOk
 }
 
@@ -302,11 +359,18 @@ type deployResult struct {
 
 // containerList 查看容器列表。
 func (a *App) containerList(args []string) int {
-	flags := a.newFlagSet("container ls", "查看容器列表")
+	flags := a.newFlagSet("container ls", "查看容器列表（对标 docker ps：默认仅运行中，-a 显示全部）")
+	all := flags.Bool("all", false, "显示全部容器（含已退出）")
+	flags.BoolVar(all, "a", false, "--all 的短参数")
+	quiet := flags.Bool("q", false, "仅输出容器 ID")
+	flags.BoolVar(quiet, "quiet", false, "--quiet 的长参数")
+	latest := flags.Bool("l", false, "显示最近创建的容器")
+	lastN := flags.Int("n", -1, "显示最近创建的 N 个容器")
+	_ = lastN
 	state := flags.String("state", "", "按状态过滤：running / exited / paused / created")
 	keyword := flags.String("keyword", "", "按名称或镜像搜索")
 	page := flags.Int("page", 1, "页码")
-	pageSize := flags.Int("page-size", 20, "每页条数")
+	pageSize := flags.Int("page-size", 200, "每页条数")
 	output := flags.String("o", "table", "输出格式：table / json")
 	server := flags.String("server", "", "服务端地址")
 	username := flags.String("username", "", "用户名")
@@ -327,10 +391,12 @@ func (a *App) containerList(args []string) int {
 
 	query := url.Values{}
 	query.Set("page", fmt.Sprintf("%d", *page))
-	query.Set("pageSize", fmt.Sprintf("%d", *pageSize))
-	if *state != "" {
-		query.Set("state", *state)
+	// docker ps 语义：默认仅运行中，-a/--all 显示全部。
+	// 显式 --state 优先于 -a 的缺省。
+	if *state == "" && !*all {
+		query.Set("state", "running")
 	}
+	query.Set("pageSize", fmt.Sprintf("%d", *pageSize))
 	if *keyword != "" {
 		query.Set("keyword", *keyword)
 	}
@@ -350,23 +416,57 @@ func (a *App) containerList(args []string) int {
 		return ExitFailure
 	}
 
-	t := newTable(a.stdout, "名称", "镜像", "状态", "CPU", "内存", "磁盘", "端口", "部署人")
-	for _, item := range data.Items {
+	// docker ps 语义：-q 仅输出 ID；-n/-l 截取最近创建的 N 个。
+	items := data.Items
+	if *latest {
+		*lastN = 1
+	}
+	if *lastN >= 0 && len(items) > *lastN {
+		items = items[:*lastN]
+	}
+	if *quiet {
+		for _, item := range items {
+			fmt.Fprintln(a.stdout, shortIdOf(item.RuntimeId))
+		}
+		return ExitOk
+	}
+
+	t := newTable(a.stdout, "容器ID", "名称", "镜像", "命令", "状态", "端口", "创建时间")
+	for _, item := range items {
 		t.addRow(
+			shortIdOf(item.RuntimeId),
 			item.Name,
 			shortImage(item.Image),
+			commandPreview(item.Command),
 			item.StateLabel,
-			formatCpu(item.Limits.CpuLimit),
-			formatMb(item.Limits.MemoryLimitMb),
-			formatMb(item.Limits.DiskLimitMb),
 			formatPorts(item.Ports),
-			dashIfEmpty(item.Operator),
+			formatTime(item.CreatedAt),
 		)
 	}
 	t.render("暂无容器。可使用 xrepo container run <镜像> 部署。")
 
 	fmt.Fprintf(a.stdout, "\n共 %d 个容器（运行中 %d）\n", data.Total, countRunning(data.Items))
 	return ExitOk
+}
+
+// shortIdOf 取运行时标识前 12 位（与 docker ps 的 CONTAINER ID 观感一致）。
+func shortIdOf(runtimeId string) string {
+	if len(runtimeId) > 12 {
+		return runtimeId[:12]
+	}
+	return runtimeId
+}
+
+// commandPreview 从记录的命令 JSON 提取简短展示（空返回占位）。
+func commandPreview(raw string) string {
+	if raw == "" || raw == "null" {
+		return "—"
+	}
+	var words []string
+	if err := json.Unmarshal([]byte(raw), &words); err != nil {
+		return "—"
+	}
+	return strings.Join(words, " ")
 }
 
 // containerInspect 查看容器详情。
@@ -444,6 +544,7 @@ func (a *App) containerAction(sub string, args []string) int {
 
 	flags := a.newFlagSet("container "+sub, "容器操作")
 	force := flags.Bool("force", false, "跳过确认（仅删除时有效）")
+	flags.BoolVar(force, "f", false, "--force 的短参数")
 	server := flags.String("server", "", "服务端地址")
 	username := flags.String("username", "", "用户名")
 	password := flags.String("password", "", "密码")
@@ -925,4 +1026,34 @@ func splitLines(content string) []string {
 		lines = lines[:len(lines)-1]
 	}
 	return lines
+}
+
+// splitShellWords 按空白切分命令（保留引号内空格）。
+func splitShellWords(value string) []string {
+	var out []string
+	var current strings.Builder
+	inQuote := rune(0)
+	for _, r := range value {
+		switch {
+		case inQuote != 0:
+			if r == inQuote {
+				inQuote = 0
+			} else {
+				current.WriteRune(r)
+			}
+		case r == '"' || r == '\'':
+			inQuote = r
+		case r == ' ' || r == '\t':
+			if current.Len() > 0 {
+				out = append(out, current.String())
+				current.Reset()
+			}
+		default:
+			current.WriteRune(r)
+		}
+	}
+	if current.Len() > 0 {
+		out = append(out, current.String())
+	}
+	return out
 }

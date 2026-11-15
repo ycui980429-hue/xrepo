@@ -31,6 +31,7 @@
 package native
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"runtime"
@@ -117,4 +118,43 @@ func (e *Engine) SetInitProgram(path string) {
 // RootDir 返回引擎工作目录。
 func (e *Engine) RootDir() string {
 	return e.rootDir
+}
+
+// RenameContainer 重命名容器（docker rename 语义）。
+//
+// 运行中的容器也可改名（与 docker 一致）；引擎内表与容器 hostname
+// 保持原名——hostname 变更会影响运行中进程的感知，docker 同样只在
+// 重建时更新。
+func (e *Engine) RenameContainer(ctx context.Context, idOrName, newName string) error {
+	if newName == "" {
+		return fmt.Errorf("新名称不能为空")
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	var target *containerState
+	for _, state := range e.containers {
+		if state.info.Id == idOrName || state.info.Name == idOrName {
+			target = state
+			break
+		}
+	}
+	if target == nil {
+		return fmt.Errorf("容器 %s 不存在", idOrName)
+	}
+	for _, state := range e.containers {
+		if state.info.Id != target.info.Id && state.info.Name == newName {
+			return fmt.Errorf("容器名 %s 已存在", newName)
+		}
+	}
+	target.info.Name = newName
+	return nil
+}
+
+
+// StateOf 按名称或 ID 返回容器内部状态（exec 等精细操作用）。
+//
+// stateOf 的实现在 lifecycle.go（Linux 限定）；非 Linux 平台
+// 容器功能不可用，此方法返回明确错误。
+func (e *Engine) StateOf(ctx context.Context, idOrName string) (*containerState, error) {
+	return e.stateOfPlatform(ctx, idOrName)
 }

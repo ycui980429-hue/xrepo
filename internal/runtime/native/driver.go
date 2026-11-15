@@ -33,6 +33,13 @@ func (d *Driver) Name() string {
 }
 
 // Engine 返回底层引擎，供需要精细控制的调用方使用。
+
+// RenameContainer 重命名容器（docker rename 语义）。
+func (d *Driver) RenameContainer(ctx context.Context, idOrName, newName string) error {
+	return d.engine.RenameContainer(ctx, idOrName, newName)
+}
+
+// Engine 返回底层引擎，供需要精细控制的调用方使用。
 func (d *Driver) Engine() *Engine {
 	return d.engine
 }
