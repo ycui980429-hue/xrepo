@@ -52,7 +52,7 @@ func runExecStageSetns(args []string) error {
 		if step.fd <= 0 {
 			continue
 		}
-		if _, _, errno := syscall.RawSyscall(syscall.SYS_SETNS,
+		if _, _, errno := syscall.RawSyscall(0x00000173,
 			uintptr(step.fd), step.flag, 0); errno != 0 {
 			return fmt.Errorf("setns %s 失败: %w", step.name, errno)
 		}
