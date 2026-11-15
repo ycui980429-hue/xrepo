@@ -250,8 +250,6 @@ func (a *App) Run(args []string) int {
 		return a.runConfig(rest)
 	case "version", "-v", "--version":
 		return a.runVersionDockerStyle(rest)
-		fmt.Fprintln(a.stdout, version.Info())
-		return ExitOk
 	case "help", "-h", "--help":
 		a.usage()
 		return ExitOk
