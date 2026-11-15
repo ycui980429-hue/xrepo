@@ -168,7 +168,6 @@ func (a *App) Run(args []string) int {
 		return a.runContainer(rest)
 	case "ps":
 		return a.runContainer(append([]string{"ls"}, rest...))
-		return a.runContainer(append([]string{"ls"}, rest...))
 	case "stop":
 		return a.runContainer(append([]string{"stop"}, rest...))
 	case "start":
@@ -205,7 +204,6 @@ func (a *App) Run(args []string) int {
 		return a.runBuild(rest)
 	case "prune":
 		return a.runSystemPrune(rest)
-		return a.runBuild(rest)
 	case "images":
 		return a.runImages(rest)
 	case "run":
