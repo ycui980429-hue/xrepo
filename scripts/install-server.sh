@@ -16,8 +16,8 @@ mkdir -p "$SERVER_DIR/data" "$HOME_DIR/Library/LaunchAgents"
 cat > "$SERVER_DIR/config.yaml" <<EOF
 server:
   host: 127.0.0.1
-  port: 9090
-  registryHost: 127.0.0.1:9090
+  port: 23567
+  registryHost: 127.0.0.1:23567
   vsockPort: 8190
 database:
   path: $SERVER_DIR/data/xrepo.db
@@ -64,5 +64,5 @@ EOF
 launchctl unload "$PLIST" 2>/dev/null || true
 launchctl load "$PLIST"
 sleep 3
-curl -s -o /dev/null -w "服务已就绪：HTTP %{http_code}（127.0.0.1:9090，免登录）\n" http://127.0.0.1:9090/api/v1/healthz
+curl -s -o /dev/null -w "服务已就绪：HTTP %{http_code}（127.0.0.1:23567，免登录）\n" http://127.0.0.1:23567/api/v1/healthz
 echo "CLI 指向本服务即可免登录使用：xrepo ps / pull / run"
