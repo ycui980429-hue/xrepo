@@ -116,6 +116,8 @@ func (a *App) runContainer(args []string) int {
 		return a.containerLogs(rest)
 	case "stats":
 		return a.containerStats(rest)
+	case "prune":
+		return a.runContainerPrune(rest)
 	default:
 		fmt.Fprintf(a.stderr, "未知子命令：%s\n\n", sub)
 		a.printContainerUsage()
@@ -137,6 +139,8 @@ func (a *App) printContainerUsage() {
   logs     查看容器日志
            xrepo container logs web-01 --tail 200 [-f]
   stats    查看容器 CPU / 内存 / 网络 / 磁盘占用
+  prune    清理已退出与已丢失的容器（对标 docker container prune）
+           xrepo container prune [-f]
 
 资源限制说明：
   --cpu       CPU 上限（核数），可带小数，如 --cpu 1.5
