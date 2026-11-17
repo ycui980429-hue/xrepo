@@ -484,8 +484,14 @@ bodyChildren.push(tableCaption("表 4-3 镜像查询命令"));
 bodyChildren.push(bizTable(["命令", "说明", "示例"], [16, 34, 50], [
   ["ls", "列出仓库或某仓库的标签", "xrepo ls ；xrepo ls library/nginx"],
   ["images", "跨仓库列出全部镜像（对标 docker images）", "xrepo images ；xrepo images --keyword nginx"],
+  ["image ls", "同上（docker image 命名空间形式）", "xrepo image ls"],
+  ["image history", "查看镜像层清单与各层体积", "xrepo image history library/nginx:1.25"],
+  ["image inspect", "查看镜像详情（JSON）", "xrepo image inspect library/nginx:1.25"],
   ["search", "在仓库中搜索镜像（对标 docker search）", "xrepo search nginx"],
-  ["inspect", "查看仓库或镜像详情", "xrepo inspect library/nginx"],
+  ["inspect", "查看仓库或镜像详情（自动识别容器/仓库）", "xrepo inspect library/nginx ；xrepo inspect web-01"],
+  ["repo list", "列出仓库（含标签数、体积、拉取次数）", "xrepo repo list ；xrepo repo list nginx"],
+  ["repo tags", "列出某仓库的全部标签", "xrepo repo tags library/nginx"],
+  ["repo delete", "删除空仓库", "xrepo repo delete library/nginx --force"],
 ]));
 bodyChildren.push(h2("4.5 标签与删除"));
 bodyChildren.push(...code([
@@ -602,6 +608,11 @@ bodyChildren.push(bizTable(["命令", "说明", "示例"], [20, 40, 40], [
   ["status", "服务健康、版本与容量概览", "xrepo status"],
   ["doctor", "环境深度自检并给出修复建议", "xrepo doctor"],
   ["system df", "磁盘占用明细（对标 docker system df）", "xrepo system df ；xrepo system df -o json"],
+  ["system info", "服务端、运行时与仓库统计汇总", "xrepo system info ；xrepo system info -o json"],
+  ["system prune", "清理已退出/已丢失容器与无引用数据", "xrepo system prune --force"],
+  ["system gc", "垃圾回收（system 命名空间形式）", "xrepo system gc --retain-hours=-1"],
+  ["container prune", "仅清理已退出与已丢失的容器", "xrepo container prune --force"],
+  ["image prune", "清理悬空镜像数据", "xrepo image prune --force"],
   ["gc", "垃圾回收无引用数据块", "xrepo gc（预演）；xrepo gc --dry-run=false（执行）"],
   ["audit", "查询操作审计日志", "xrepo audit --action image.push --page-size 10"],
   ["user", "用户管理：创建、改密、停用", "xrepo user list；xrepo user create --username dev --password xxx --role developer"],
@@ -826,6 +837,7 @@ bodyChildren.push(numbered("maint-steps", "在 Word 或 WPS 中打开核对目�
 bodyChildren.push(h2("14.3 版本记录"));
 bodyChildren.push(tableCaption("表 14-2 版本记录"));
 bodyChildren.push(bizTable(["日期", "文档版本", "xrepo 版本", "变更摘要"], [16, 14, 16, 54], [
+  ["2026-11-17", "V1.10", "1.0.0", "命令命名空间补齐：image（ls/rm/prune/inspect/tag/pull/push/history，新增 GET /repositories/*/tags/:tag/layers 层清单接口）、system（df/prune/info/gc）、repo（list/tags/delete）；prune 覆盖「已丢失」容器状态、container prune 补路由；镜像实际大小口径统一——修复解压测量在下载前执行导致恒为 0 的缺陷，仓库统计改按标签实际体积汇总，images/repo list/repo tags 三处口径一致"],
   ["2026-11-16", "V1.9", "1.0.0", "VM 模式能力补全：宿主机卷目录同步（-v 在虚拟机模式可用，挂载源自动改写）、镜像构建分发（上下文同步→基础镜像预导入→VM 内构建→产物回灌宿主机仓库）、inspect 按 docker 语义自动识别容器/仓库；缺陷修复：短名镜像解析（alpine:3.19 自动归一 library/）、exec setns 系统调用号（arm64）、容器根目录与 /dev 设备权限（非 root 进程可正常读文件，nginx 不再需要 user root 变通）、服务重启不再误杀虚拟机、构建产物 manifest 补齐描述符 Size、镜像层隐式父目录统一 0755"],
   ["2026-11-08", "V1.8", "1.0.0", "Docker CLI 全套对标：ps(-a/-q/-n/-l/默认仅运行中/列序对齐 docker)、rm(容器感知分发+-f)、rmi(-f+按镜像短 ID 删除)、run(-d/--rm/-i/-t/-q/--entrypoint)、exec(setns 进入容器 namespace 执行，-u/-w/-e)、top、rename、wait、port、kill、container/image/system prune、login(-p+位置参数)、version(Client/Server 两段式)；镜像大小修正（从 manifest 层+配置体积之和计算）；拉取进度 SSE 流式输出"],
   ["2026-11-08", "V1.7", "1.0.0", "M3 补全：RUN 指令（复用运行时 rootfs 准备与容器 init，写入自动成层，含 whiteout 规范转换）与多阶段构建（FROM ... AS，复用前一阶段层链与配置）；实测 RUN 写入文件与 ENV 在运行期全部生效"],
@@ -914,7 +926,7 @@ const doc = new Document({
         englishLabel: "XREPO OPERATION MANUAL",
         metaLines: [
           "适用版本：xrepo 1.0.0",
-          "文档版本：V1.9（2026-11-16）",
+          "文档版本：V1.10（2026-11-17）",
           "维护约定：命令变更后须同步更新本手册",
         ],
         footerLeft: "xrepo 开源项目",

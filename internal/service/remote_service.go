@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"runtime"
 	"strings"
 
@@ -128,39 +129,6 @@ func (s *RemotePullService) Pull(ctx context.Context, req RemotePullRequest, pro
 		return nil, fmt.Errorf("解析 manifest 失败: %w", err)
 	}
 
-	// 测量每层的解压后大小：PutBlob 存的是压缩数据，但 docker images
-	// 的 SIZE 列显示的是解压后的文件系统占用。逐层解压计数。
-	uncompressedSizes := make(map[string]int64, len(manifest.Layers))
-	for _, layer := range manifest.Layers {
-		reader, err := s.image.OpenBlob(layer.Digest)
-		if err != nil {
-			continue // 已有数据但读不到：跳过测量。
-		}
-		gz, gzErr := gzip.NewReader(reader)
-		if gzErr != nil {
-			_ = reader.Close()
-			continue // 非 gzip（可能是未压缩层）。
-		}
-		total := int64(0)
-		buf := make([]byte, 64*1024)
-		for {
-			n, readErr := gz.Read(buf)
-			total += int64(n)
-			if readErr != nil {
-				break
-			}
-		}
-		_ = gz.Close()
-		_ = reader.Close()
-		uncompressedSizes[layer.Digest] = total
-	}
-
-	var actualSize int64
-	for _, layer := range manifest.Layers {
-		actualSize += uncompressedSizes[layer.Digest]
-	}
-	// config blob 很小（KB 级），不影响精度。
-
 	blobs := append([]oci.Descriptor{manifest.Config}, manifest.Layers...)
 	result := &RemotePullResult{
 		Repository: ref.Path,
@@ -196,7 +164,25 @@ func (s *RemotePullService) Pull(ctx context.Context, req RemotePullRequest, pro
 		report(fmt.Sprintf("第 %d/%d 块完成（%s）", i+1, len(blobs), humanBytesOf(size)))
 	}
 
-	// 3. manifest 入库，建立标签。
+	// 3. 测量每层的解压后大小：PutBlob 存的是压缩数据，docker images 的
+	//    SIZE 列显示的是解压后的文件系统占用（用户语义：「实际大小」）。
+	//
+	//    必须在下载完成之后测量——此前放在下载前，blob 尚不存在，
+	//    OpenBlob 全部失败导致 actualSize 恒为 0，SIZE 列退化为压缩体积。
+	var actualSize int64
+	for _, layer := range manifest.Layers {
+		size, measureErr := s.measureUncompressedBlob(layer.Digest)
+		if measureErr != nil {
+			// 测量失败时回退到压缩体积，至少保持单调可用。
+			if blobSize, sizeErr := s.image.BlobSize(layer.Digest); sizeErr == nil {
+				actualSize += blobSize
+			}
+			continue
+		}
+		actualSize += size
+	}
+
+	// 4. manifest 入库，建立标签。
 	_, err = s.image.PutManifest(ctx, PutManifestRequest{
 		Repository:        ref.Path,
 		Reference:         ref.Tag,
@@ -297,4 +283,36 @@ func humanBytesOf(size int64) string {
 		}
 	}
 	return fmt.Sprintf("%.1f TB", value/1024)
+}
+
+// measureUncompressedBlob 测量单个层 blob 解压后的字节数。
+//
+// 层通常是 gzip（tar+gzip），解压后即容器内实际占用的文件系统体积；
+// 非 gzip 层（未压缩 tar）按存储体积计。config blob 不走此路径。
+func (s *RemotePullService) measureUncompressedBlob(digest string) (int64, error) {
+	reader, err := s.image.OpenBlob(digest)
+	if err != nil {
+		return 0, fmt.Errorf("打开数据块 %s 失败: %w", shortDigestOf(digest), err)
+	}
+	defer func() { _ = reader.Close() }()
+
+	gz, gzErr := gzip.NewReader(reader)
+	if gzErr != nil {
+		// 非 gzip：按压缩（即实际）体积计。
+		return s.image.BlobSize(digest)
+	}
+	defer func() { _ = gz.Close() }()
+
+	var total int64
+	buf := make([]byte, 64*1024)
+	for {
+		n, readErr := gz.Read(buf)
+		total += int64(n)
+		if readErr != nil {
+			if readErr == io.EOF {
+				return total, nil
+			}
+			return total, readErr
+		}
+	}
 }

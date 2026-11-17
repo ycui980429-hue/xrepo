@@ -164,21 +164,19 @@ func (s *RepositoryStore) IncrementPullCount(ctx context.Context, id string) err
 }
 
 // RefreshStats 重新计算仓库的标签数量与占用空间。
-// 占用空间按“标签可达的 blob 去重汇总”计算：先取仓库全部标签摘要，
-// 再沿 t_blob_ref 递归展开子 blob，最后求和，避免重复计算共享层。
+//
+// 占用空间按标签的 size_bytes 求和：该字段是镜像「解压后的实际体积」
+// （docker images 的 SIZE 口径，用户语义的「实际大小」）。此前按可达
+// blob 去重汇总，得到的是压缩传输体积，与 images/repo tags 两个列表
+// 的口径不一致（同一镜像 3.21 MB vs 7.65 MB）。
+//
+// 多标签指向同一 manifest 时会重复计入，属可接受的展示偏差——
+// 与 docker 在仓库视角统计镜像体积的方式一致。
 func (s *RepositoryStore) RefreshStats(ctx context.Context, id string) error {
 	_, err := s.db.ExecContext(ctx, `
 		UPDATE t_repository SET
 			tags_count = (SELECT COUNT(1) FROM t_tag WHERE repository_id = ?),
-			size_bytes = (
-				WITH RECURSIVE reachable(digest) AS (
-					SELECT digest FROM t_tag WHERE repository_id = ?
-					UNION
-					SELECT r.ref_digest FROM t_blob_ref r JOIN reachable ON r.owner_digest = reachable.digest
-				)
-				SELECT COALESCE(SUM(b.size_bytes), 0) FROM t_blob b
-				JOIN reachable ON b.digest = reachable.digest
-			)
+			size_bytes = (SELECT COALESCE(SUM(size_bytes), 0) FROM t_tag WHERE repository_id = ?)
 		WHERE id = ?`, id, id, id)
 	if err != nil {
 		return wrapDbError(err, "刷新仓库统计失败")

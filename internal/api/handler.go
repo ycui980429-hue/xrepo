@@ -267,6 +267,11 @@ func (h *Handler) RepositoryGetDispatch(c *gin.Context) {
 	_, tag := repositoryNameOf(c)
 	raw := strings.Trim(c.Param("name"), "/")
 
+	// /tags/<tag>/layers：镜像层清单（docker image history）。
+	if strings.Contains(raw, "/layers") {
+		h.DescribeImageLayers(c)
+		return
+	}
 	if strings.Contains(raw, "/tags") {
 		h.ListTags(c)
 		return
@@ -335,6 +340,23 @@ func (h *Handler) ListTags(c *gin.Context) {
 		return
 	}
 	resp.OkPage(c, tags, total, page, pageSize)
+}
+
+// DescribeImageLayers 查询镜像层清单（对标 docker image history）。
+func (h *Handler) DescribeImageLayers(c *gin.Context) {
+	repository, tail := repositoryNameOf(c)
+	// tail 形如 "1.25/layers"，取 /layers 之前的部分作为标签。
+	tag := strings.TrimSuffix(strings.Trim(tail, "/"), "/layers")
+	if tag == "" {
+		tag = "latest"
+	}
+
+	layers, err := h.services.Image.DescribeLayers(c.Request.Context(), repository, tag)
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+	resp.Ok(c, layers)
 }
 
 // DeleteTag 删除标签。

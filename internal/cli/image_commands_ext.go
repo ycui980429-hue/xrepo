@@ -405,7 +405,7 @@ func (a *App) runSystemDf(args []string) int {
 	fmt.Fprintf(a.stdout, "  仓库数      : %d\n", summary.RepositoryCount)
 	fmt.Fprintf(a.stdout, "  镜像层数    : %d\n", summary.LayerCount)
 	fmt.Fprintf(a.stdout, "  数据块数    : %d\n", summary.BlobCount)
-	fmt.Fprintf(a.stdout, "  已用空间    : %s\n", humanBytes(summary.TotalBytes))
+	fmt.Fprintf(a.stdout, "  已用空间    : %s（磁盘实际占用，压缩后）\n", humanBytes(summary.TotalBytes))
 	if stats.DiskTotal > 0 {
 		used := stats.DiskTotal - stats.DiskFree
 		pct := float64(used) / float64(stats.DiskTotal) * 100

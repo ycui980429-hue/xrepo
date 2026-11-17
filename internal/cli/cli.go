@@ -205,6 +205,8 @@ func (a *App) Run(args []string) int {
 		return a.runSystemPrune(rest)
 	case "images":
 		return a.runImages(rest)
+	case "image":
+		return a.runImageGroup(rest)
 	case "run":
 		return a.runContainer(append([]string{"run"}, rest...))
 	case "search":
@@ -214,11 +216,7 @@ func (a *App) Run(args []string) int {
 	case "rmi":
 		return a.runRmi(rest)
 	case "system":
-		if len(rest) > 0 && rest[0] == "df" {
-			return a.runSystemDf(rest[1:])
-		}
-		fmt.Fprintln(a.stderr, "用法: xrepo system df")
-		return ExitUsage
+		return a.runSystemGroup(rest)
 	case "inspect":
 		return a.runInspectCommand(rest)
 	case "status":

@@ -42,11 +42,14 @@ type repositoryDetail struct {
 //	xrepo repo inspect library/nginx
 func (a *App) runRepo(args []string) int {
 	if len(args) == 0 {
-		fmt.Fprintln(a.stderr, `用法：xrepo repo <create|update|inspect> [参数]
+		fmt.Fprintln(a.stderr, `用法：xrepo repo <create|update|inspect|list|tags|delete> [参数]
 
   create   --name <仓库名> [--desc 描述] [--visibility private|public]
   update   <仓库名> [--desc 描述] [--visibility private|public]
-  inspect  <仓库名>            查看仓库详情（含 CLI 使用示例）`)
+  inspect  <仓库名>            查看仓库详情（含 CLI 使用示例）
+  list     [关键词]            列出全部仓库（对标 docker search 的本仓库版）
+  tags     <仓库名>            列出仓库下的全部标签
+  delete   <仓库名> [-f]       删除仓库（强制要求先清空标签）`)
 		return ExitUsage
 	}
 
@@ -57,10 +60,14 @@ func (a *App) runRepo(args []string) int {
 	name := flags.String("name", "", "仓库名")
 	desc := flags.String("desc", "", "仓库描述")
 	visibility := flags.String("visibility", "", "可见性：private / public")
+	force := flags.Bool("f", false, "跳过确认（delete 子命令）")
+	flags.BoolVar(force, "force", false, "--f 的长参数")
 	server := flags.String("server", "", "服务端地址")
 	username := flags.String("username", "", "用户名")
 	password := flags.String("password", "", "密码")
 	output := flags.String("o", "table", "输出格式：table / json")
+	page := flags.Int("page", 1, "页码（list 子命令）")
+	pageSize := flags.Int("page-size", 50, "每页条数（list 子命令）")
 	configPath := flags.String("config", "", "客户端配置文件路径")
 
 	if code, ok := a.parseFlags(flags, rest); !ok {
@@ -152,10 +159,98 @@ func (a *App) runRepo(args []string) int {
 		}
 		return a.inspectRepository(client, target, *output)
 
+	case "list", "ls":
+		keyword := ""
+		if flags.NArg() > 0 {
+			keyword = flags.Arg(0)
+		}
+		return a.listRepositories(client, keyword, *page, *pageSize, *output)
+
+	case "tags":
+		target := *name
+		if target == "" && flags.NArg() > 0 {
+			target = flags.Arg(0)
+		}
+		if target == "" {
+			fmt.Fprintln(a.stderr, "缺少仓库名，用法：xrepo repo tags <仓库名>")
+			return ExitUsage
+		}
+		return a.listRepositoryTags(client, target, *output)
+
+	case "delete", "rm":
+		target := *name
+		if target == "" && flags.NArg() > 0 {
+			target = flags.Arg(0)
+		}
+		if target == "" {
+			fmt.Fprintln(a.stderr, "缺少仓库名，用法：xrepo repo delete <仓库名> [-f]")
+			return ExitUsage
+		}
+		return a.deleteRepository(client, target, *force)
+
 	default:
 		fmt.Fprintf(a.stderr, "未知子命令：%s\n", sub)
 		return ExitUsage
 	}
+}
+
+// listRepositoryTags 列出仓库下的全部标签（对标 docker image ls <repo>）。
+func (a *App) listRepositoryTags(client *apiClient, repository, output string) int {
+	resp, err := client.do(http.MethodGet,
+		"/api/v1/repositories/"+url.PathEscape(repository)+"/tags?page=1&pageSize=200", nil, "")
+	if err != nil {
+		fmt.Fprintf(a.stderr, "查询标签失败：%v\n", err)
+		return ExitFailure
+	}
+	if output == "json" {
+		return a.printJsonData(resp)
+	}
+
+	page, err := decodePage[tagItem](resp)
+	if err != nil {
+		fmt.Fprintf(a.stderr, "%v\n", err)
+		return ExitFailure
+	}
+
+	t := newTable(a.stdout, "TAG", "PLATFORM", "SIZE", "DIGEST", "PUSHED_BY", "UPDATED")
+	for _, item := range page.Items {
+		t.addRow(
+			item.Name,
+			dashIfEmpty(item.Platform),
+			humanBytes(item.SizeBytes),
+			shortDigest(item.Digest),
+			dashIfEmpty(item.PushedBy),
+			formatTimeSafe(item.UpdatedAt),
+		)
+	}
+	t.render("暂无标签")
+
+	fmt.Fprintf(a.stdout, "\n%s 共 %d 个标签\n", repository, page.Total)
+	return ExitOk
+}
+
+// deleteRepository 删除仓库。
+//
+// 服务端会拒绝删除仍有标签的仓库，这里先给出明确提示与下一步命令，
+// 避免用户看到裸错误码。
+func (a *App) deleteRepository(client *apiClient, repository string, force bool) int {
+	if !force {
+		confirmed, _ := confirmAction(fmt.Sprintf("确认删除仓库 %s ？[y/N]: ", repository))
+		if !confirmed {
+			fmt.Fprintln(a.stdout, "已取消")
+			return ExitOk
+		}
+	}
+
+	resp, err := client.do(http.MethodDelete,
+		"/api/v1/repositories/"+url.PathEscape(repository), nil, "")
+	if err != nil {
+		fmt.Fprintf(a.stderr, "删除仓库 %s 失败：%v\n", repository, err)
+		fmt.Fprintf(a.stderr, "提示：仓库仍有标签时需先删除标签——xrepo rmi %s\n", repository)
+		return ExitFailure
+	}
+	fmt.Fprintf(a.stdout, "仓库已删除：%s（%s）\n", repository, resp.Message)
+	return ExitOk
 }
 
 // inspectRepository 展示仓库详情与常用操作命令。
