@@ -76,7 +76,7 @@ func NewDriver(manager *Manager) runtime.Driver {
 	dialContext := func(ctx context.Context, network, addr string) (net.Conn, error) {
 		conn, vsockErr := manager.DialVsock(uint32(manager.AgentPort()))
 		if conn != nil {
-			return conn, nil
+			return &safeVsockConn{Conn: conn}, nil
 		}
 		// 诊断输出：vsock 失败原因在排障时极有价值（如对端未监听）。
 		fmt.Fprintf(os.Stderr, "xrepo: vsock 拨号失败（回退 IP 通道）: %v\n", vsockErr)
@@ -881,4 +881,38 @@ func mustJSON(payload any) []byte {
 		return []byte("{}")
 	}
 	return data
+}
+
+// safeVsockConn 给 vz 的 vsock 连接加一层 panic 防护。
+//
+// 背景：Code-Hex/vz v3.8.0 的 VirtioSocketConnection 在底层 socket
+// 已失效（VM 关闭、设备回收）时，Close/Read 会解引用 nil 指针直接
+// panic，进而带走整个服务端进程——实测触发场景是 HTTP 连接池回收
+// 一个跨 VM 生命周期事件的连接。
+//
+// Transport 已设 DisableKeepAlives，但连接的失败清理路径仍会 Close，
+// 因此在此处把 panic 收敛为错误返回：连接已失效时关闭失败本身无害，
+// 崩溃则是服务中断。
+type safeVsockConn struct {
+	net.Conn
+}
+
+// Close 关闭连接，吞掉底层库的 nil 解引用 panic。
+func (c *safeVsockConn) Close() (err error) {
+	defer func() {
+		if recover() != nil {
+			err = nil // 连接已随 VM 失效，无需上报。
+		}
+	}()
+	return c.Conn.Close()
+}
+
+// Read 读取数据，吞掉底层库的 nil 解引用 panic（视为连接关闭）。
+func (c *safeVsockConn) Read(p []byte) (n int, err error) {
+	defer func() {
+		if recover() != nil {
+			n, err = 0, io.EOF
+		}
+	}()
+	return c.Conn.Read(p)
 }
