@@ -131,21 +131,11 @@
       overflow: hidden;
       text-overflow: ellipsis;
     }
-    .brand-sub { font-size: 10px; color: #7b828d; white-space: nowrap; }
 
     .sidebar-nav {
       flex: 1;
       padding: 6px 0;
       overflow-y: auto;
-    }
-
-    /* 分组标题：原生应用的侧栏惯例 */
-    .nav-section {
-      padding: 8px 12px 4px;
-      font-size: 10px;
-      font-weight: 600;
-      color: #6d7480;
-      letter-spacing: 0.04em;
     }
 
     .nav-item {
@@ -189,14 +179,22 @@
     }
 
     .settings-grid {
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px;
-  }
-  .settings-item {
-    border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px;
-  }
-  .settings-item .k { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
-  .settings-item .v { font-size: 13px; font-weight: 500; word-break: break-all; }
-  .settings-item .v code { font-family: var(--mono); font-size: 12px; }
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 8px;
+      padding: 10px 12px;
+    }
+
+    /* 设置项：与表格行同一密度，靠分隔线与字重分层，不用大圆角卡片 */
+    .settings-item {
+      padding: 8px 12px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--bg-content);
+    }
+    .settings-item .k { margin-bottom: 2px; font-size: 11px; color: var(--text-tertiary); }
+    .settings-item .v { font-size: 12px; font-weight: 500; word-break: break-all; }
+    .settings-item .v code { font-family: var(--font-mono); font-size: 11px; }
 
   .sidebar-foot {
       display: flex;
@@ -252,14 +250,6 @@
       font-weight: 600;
       color: var(--text);
       white-space: nowrap;
-    }
-
-    .page-subtitle {
-      font-size: 11px;
-      color: var(--text-tertiary);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
     }
 
     .titlebar-right {
@@ -540,9 +530,9 @@
     }
 
     .stat-item {
-      flex: 1;
-      min-width: 0;
-      padding: 7px 12px;
+      flex: 0 0 auto;
+      min-width: 88px;
+      padding: 7px 16px 7px 12px;
       border-right: 1px solid var(--border);
     }
 
@@ -679,14 +669,18 @@
     .modal-head {
       display: flex;
       align-items: center;
-      justify-content: space-between;
+      gap: 8px;
       height: 32px;
       flex-shrink: 0;
       padding: 0 12px;
       background: var(--bg-toolbar);
       border-bottom: 1px solid var(--border);
-      border-radius: 5px 5px 0 0;
+      border-radius: var(--radius) var(--radius) 0 0;
     }
+
+    /* 标题右侧的动作按钮：贴紧关闭按钮，不参与标题居中 */
+    .modal-head .modal-action { margin-left: auto; }
+    .modal-head .modal-close { flex-shrink: 0; }
 
     .modal-head h3 { font-size: 12px; font-weight: 600; }
 
@@ -759,11 +753,23 @@
       user-select: text;
     }
 
-    .hint {
+    /* 字段级说明：只在对当前输入有实际约束时出现，不使用灰色小字堆叠 */
+    .field-note {
+      margin-top: 4px;
       font-size: 11px;
-      line-height: 1.6;
-      color: var(--text-tertiary);
+      line-height: 1.5;
+      color: var(--warning);
     }
+
+    /* 错误详情：与标题同层级的信息，不做成灰色附属文字 */
+    .error-detail {
+      margin: 0 0 6px;
+      font-size: 12px;
+      line-height: 1.6;
+      color: var(--text-secondary);
+    }
+
+    .muted-sm { font-size: 11px; color: var(--text-tertiary); }
 
     /* 元信息列表：紧凑两列 */
     .meta-grid {
@@ -800,7 +806,7 @@
     /* 窄窗口：侧栏收为图标条 */
     @media (max-width: 860px) {
       .sidebar { width: 44px; }
-      .brand-text, .nav-section, .nav-item span:not(.nav-icon),
+      .brand-text, .nav-item span:not(.nav-icon),
       .nav-count, .sidebar-foot span { display: none; }
       .sidebar-brand, .sidebar-foot { justify-content: center; padding: 0; }
       .nav-item { justify-content: center; padding: 0; }
@@ -816,14 +822,12 @@
     <div class="sidebar-brand">
       <span class="brand-mark">XR</span>
       <div class="brand-text">
-        <div class="brand-title">xrepo 镜像仓库</div>
-        <div class="brand-sub">信创离线容器镜像管理</div>
+        <div class="brand-title">xrepo</div>
       </div>
     </div>
 
     <nav class="sidebar-nav">
-      <div class="nav-section">资源</div>
-      <button class="nav-item active" data-view="repositories">
+      <button class="nav-item active" data-view="repositories" aria-current="page">
         <span class="nav-icon">▤</span><span>镜像仓库</span>
         <span class="nav-count" id="navRepoCount"></span>
       </button>
@@ -839,7 +843,6 @@
         <span class="nav-icon">⌗</span><span>网络</span>
       </button>
 
-      <div class="nav-section">数据</div>
       <button class="nav-item" data-view="import">
         <span class="nav-icon">⇅</span><span>导入导出</span>
       </button>
@@ -847,7 +850,6 @@
         <span class="nav-icon">⚙</span><span>存储运维</span>
       </button>
 
-      <div class="nav-section">管理</div>
       <button class="nav-item" data-view="users">
         <span class="nav-icon">◉</span><span>用户</span>
       </button>
@@ -861,7 +863,7 @@
 
     <div class="sidebar-foot">
       <div class="runtime-dot" id="runtimeDot"></div>
-      <span id="runtimeFootText">检测运行时…</span>
+      <span id="runtimeFootText"></span>
     </div>
   </aside>
 
@@ -870,7 +872,6 @@
     <header class="titlebar">
       <div class="titlebar-left">
         <h1 class="page-title" id="pageTitle">镜像仓库</h1>
-        <span class="page-subtitle" id="pageSubtitle"></span>
       </div>
       <div class="titlebar-right">
         <span class="service-badge" id="serviceAddr">—</span>
@@ -896,10 +897,9 @@
     <!-- 容器视图 -->
     <section class="view" id="view-containers">
       <!-- 运行时状态：单行提示带，非卡片 -->
-      <div class="panel" id="runtimeBannerPanel">
-        <div class="panel-body" style="padding:8px 10px;" id="runtimeBanner">
-          <span class="hint">正在检测容器运行时…</span>
-        </div>
+      <!-- 运行时异常时才出现的诊断面板：正常态不占位（侧栏圆点已表达健康状态） -->
+      <div class="panel" id="runtimeBannerPanel" hidden>
+        <div class="panel-body" style="padding:10px 12px;" id="runtimeBanner"></div>
       </div>
       <div class="panel">
         <div id="containerTableHost">
@@ -911,12 +911,7 @@
     <!-- 导入导出视图 -->
     <section class="view" id="view-import">
       <div class="panel">
-        <div class="panel-head"><h2>导入镜像归档</h2></div>
         <div class="panel-body">
-          <p class="hint" style="margin-bottom: 14px;">
-            支持 <span class="mono">docker save</span> 产物（.tar）、OCI Image Layout、以及 xrepo 导出的归档。
-            大文件建议使用 <span class="mono">xrepo import</span> 命令，支持断点与大包传输。
-          </p>
           <div class="field">
             <label for="importFile">归档文件</label>
             <input id="importFile" type="file" accept=".tar,.gz,.tgz">
@@ -931,7 +926,6 @@
               覆盖已存在的同名标签
             </label>
           </div>
-          <button class="btn" id="importButton">开始导入</button>
           <div class="progress" style="margin-top: 14px;" id="importProgress" hidden>
             <div class="progress-bar" style="width: 0%;"></div>
           </div>
@@ -948,7 +942,6 @@
           <h2>命令行对照</h2>
         </div>
         <div class="panel-body">
-          <p class="hint" style="margin-bottom: 8px;">在需要搬运镜像的机器上安装 xrepo 客户端后执行：</p>
           <div class="code-block" id="cliCommands"></div>
         </div>
       </div>
@@ -975,10 +968,6 @@
     <!-- 卷视图（对标 Docker Desktop Volumes） -->
     <section class="view" id="view-volumes">
       <div class="panel">
-        <div class="panel-head">
-          <h2>数据卷与绑定挂载</h2>
-          <span class="panel-hint">容器 -v 挂载的宿主目录与卷使用情况</span>
-        </div>
         <div id="volumesTableHost"><div class="empty">加载中…</div></div>
       </div>
     </section>
@@ -986,14 +975,9 @@
     <!-- 网络视图（对标 Docker Desktop Networks） -->
     <section class="view" id="view-networks">
       <div class="panel">
-        <div class="panel-head">
-          <h2>默认网络</h2>
-          <span class="panel-hint">自研引擎的网桥、网段与端口映射</span>
-        </div>
         <div class="stat-strip" id="networkStats"></div>
       </div>
       <div class="panel">
-        <div class="panel-head"><h2>容器网络地址</h2></div>
         <div id="networksTableHost"><div class="empty">加载中…</div></div>
       </div>
     </section>
@@ -1001,7 +985,6 @@
     <!-- 设置视图（对标 Docker Desktop Settings） -->
     <section class="view" id="view-settings">
       <div class="panel">
-        <div class="panel-head"><h2>运行时</h2></div>
         <div id="settingsRuntime" class="settings-grid"><div class="empty">加载中…</div></div>
       </div>
       <div class="panel">
@@ -1013,20 +996,15 @@
     <!-- 运维视图 -->
     <section class="view" id="view-ops">
       <div class="panel">
-        <div class="panel-head">
-          <h2>存储与垃圾回收</h2>
-        </div>
         <div class="panel-body" id="opsStats">加载中…</div>
       </div>
     </section>
     </main>
 
     <footer class="statusbar">
-      <span id="statusLeft">就绪</span>
+      <span id="statusLeft"></span>
       <span class="status-right">
-        <span id="statusContainers">容器 —</span>
-        <span class="status-sep">·</span>
-        <span id="statusStorage">存储 —</span>
+        <span id="statusStorage"></span>
       </span>
     </footer>
   </div>
@@ -1127,7 +1105,7 @@
           <option value="on-failure">失败时重启</option>
         </select>
       </div>
-      <p class="hint" id="diskLimitHint"></p>
+      <p class="field-note" id="diskLimitHint"></p>
     </div>
     <div class="modal-foot">
       <button class="btn btn-secondary" data-close="deployModal">取消</button>
@@ -1263,6 +1241,33 @@
   }
 
   /**
+   * 在弹窗标题右侧挂一个动作按钮（如「复制拉取命令」）。
+   *
+   * 设计理由：命令行入口既是常用操作，又不需要长期占据正文首屏——
+   * 挂在标题行既有固定位置，也让正文只留数据。
+   */
+  function installModalAction(label, text) {
+    var host = document.querySelector('#tagModal .modal-head');
+    if (!host) { return; }
+    var old = host.querySelector('.modal-action');
+    if (old) { old.parentNode.removeChild(old); }
+
+    var button = document.createElement('button');
+    button.className = 'btn btn-sm modal-action';
+    button.type = 'button';
+    button.textContent = label;
+    button.addEventListener('click', function () {
+      var done = function () { toast('已复制：' + text, 'success'); };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, function () { toast(text, 'success'); });
+      } else {
+        toast(text, 'success');
+      }
+    });
+    host.insertBefore(button, host.querySelector('.modal-close'));
+  }
+
+  /**
    * 统一 API 请求。
    *
    * 自动附带令牌、解析统一响应体，并在 code != 0 时抛出业务错误，
@@ -1387,7 +1392,7 @@
   /** 渲染仓库表格。 */
   function renderRepositories() {
     if (!state.repositories.length) {
-      $('repoTableHost').innerHTML = '<div class="empty">暂无仓库。可点击「新建仓库」，或用 xrepo import 导入镜像。</div>';
+      $('repoTableHost').innerHTML = '<div class="empty">暂无仓库</div>';
       return;
     }
 
@@ -1412,10 +1417,10 @@
     }).join('');
 
     $('repoTableHost').innerHTML =
-      '<table><thead><tr><th style="width:32%">仓库名</th><th style="width:8%">可见性</th>' +
-      '<th class="num" style="width:8%">标签</th><th class="num" style="width:12%">占用</th>' +
-      '<th class="num" style="width:10%">拉取</th><th style="width:16%">更新时间</th>' +
-      '<th style="width:14%"></th></tr></thead><tbody>' + rows + '</tbody></table>';
+      '<table><thead><tr><th scope="col" style="width:32%">仓库名</th><th scope="col" style="width:8%">可见性</th>' +
+      '<th scope="col" class="num" style="width:8%">标签</th><th scope="col" class="num" style="width:12%">占用</th>' +
+      '<th scope="col" class="num" style="width:10%">拉取</th><th scope="col" style="width:16%">更新时间</th>' +
+      '<th scope="col" style="width:14%"></th></tr></thead><tbody>' + rows + '</tbody></table>';
   }
 
   /** 打开仓库详情（标签列表）。 */
@@ -1426,13 +1431,12 @@
 
     api('/repositories/' + name + '/tags?page=1&pageSize=100').then(function (data) {
       var tags = data.items || [];
-      var usage =
-        '<div class="code-block">xrepo ls ' + escapeHtml(name) + '\n' +
-        'xrepo pull ' + escapeHtml(name) + ':' + escapeHtml(tags.length ? tags[0].name : 'latest') +
-        ' -f image.tar</div>';
+      // 拉取命令做成标题旁的「复制」动作：既是常用操作，又不占正文首屏。
+      var pullRef = name + ':' + (tags.length ? tags[0].name : 'latest');
+      installModalAction('复制拉取命令', 'xrepo pull ' + pullRef + ' -f ' + name.split('/').pop() + '.tar');
 
       if (!tags.length) {
-        $('tagModalBody').innerHTML = usage + '<div class="empty">该仓库暂无标签</div>';
+        $('tagModalBody').innerHTML = '<div class="empty">该仓库暂无标签</div>';
         return;
       }
 
@@ -1449,9 +1453,9 @@
           '</tr>';
       }).join('');
 
-      $('tagModalBody').innerHTML = usage +
-        '<table style="margin-top:14px;"><thead><tr><th>标签</th><th>平台</th><th>体积</th>' +
-        '<th>摘要</th><th>推送人</th><th>操作</th></tr></thead><tbody>' + rows + '</tbody></table>';
+      $('tagModalBody').innerHTML =
+        '<table><thead><tr><th scope="col">标签</th><th scope="col">平台</th><th scope="col">体积</th>' +
+        '<th scope="col">摘要</th><th scope="col">推送人</th><th scope="col">操作</th></tr></thead><tbody>' + rows + '</tbody></table>';
     }).catch(function (error) {
       $('tagModalBody').innerHTML = '<div class="empty">' + escapeHtml(error.message) + '</div>';
     });
@@ -1478,7 +1482,13 @@
   /** 渲染运行时状态横幅。 */
   function renderRuntimeBanner() {
     var host = $('runtimeBanner');
+    var panel = $('runtimeBannerPanel');
     var info = state.runtimeInfo || {};
+
+    // 正常时整块隐藏：运行时健康已由侧栏圆点与工具栏「部署容器」可用性表达，
+    // 再摆一张四字段信息表只是噪音。异常时才展开诊断信息（含修复命令）。
+    if (state.runtimeEnabled && panel) { panel.hidden = true; }
+    if (!state.runtimeEnabled && panel) { panel.hidden = false; }
 
     if (!state.runtimeEnabled) {
       if ($('deployContainerButton')) { $('deployContainerButton').disabled = true; }
@@ -1497,7 +1507,6 @@
       host.innerHTML =
         '<div class="empty">' +
         '<p style="margin-bottom:10px;">已配置容器运行时，但当前连接不上。</p>' +
-        '<p class="hint" style="margin-bottom:10px;">请确认运行时已启动：</p>' +
         '<div class="code-block" style="text-align:left;display:inline-block;">' +
         '# Linux（自研引擎，无需 Docker）\n' +
         'xrepo serve --config /etc/xrepo/config.yaml\n\n' +
@@ -1510,31 +1519,15 @@
     if ($('deployContainerButton')) { $('deployContainerButton').disabled = false; }
     updateRuntimeIndicator(true, info);
 
-    // 磁盘配额能力决定是否允许填写磁盘上限。
-    var diskOk = !!info.diskLimitSupported;
-    var diskHint = '';
-    if (diskOk) {
-      diskHint = '宿主机存储驱动支持容器磁盘限制。';
-    } else {
-      diskHint = '当前宿主不支持磁盘限制：' + escapeHtml(info.diskLimitHint || '原因未知') +
-        '。填写磁盘上限将导致部署失败。';
-      $('diskLimitHint').textContent = diskHint;
+    // 磁盘上限的可用性只影响部署表单的某个字段，落到字段级提示，
+    // 不再单独占一行说明文字。
+    if (!info.diskLimitSupported) {
+      var note = $('diskLimitHint');
+      if (note) {
+        note.textContent = '当前宿主不支持磁盘限制（' +
+          (info.diskLimitHint || '原因未知') + '），填写将导致部署失败。';
+      }
     }
-
-    var badge = diskOk
-      ? '<span class="badge badge-success">支持磁盘限制</span>'
-      : '<span class="badge badge-failure">不支持磁盘限制</span>';
-
-    host.innerHTML =
-      '<dl class="meta-list" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr));">' +
-      '<div><dt>运行时</dt><dd>' + escapeHtml((info.driver || '') + ' ' + (info.version || '')) + '</dd></div>' +
-      '<div><dt>宿主环境</dt><dd>' + escapeHtml((info.os || '') + ' ' + (info.architecture || '')) +
-        '，' + escapeHtml(String(info.ncpu || 0)) + ' 核</dd></div>' +
-      '<div><dt>存储驱动</dt><dd>' + escapeHtml((info.storageDriver || '—') +
-        (info.storageBackingFs ? '（' + info.storageBackingFs + '）' : '')) + '</dd></div>' +
-      '<div><dt>磁盘限制</dt><dd>' + badge + '</dd></div>' +
-      '</dl>' +
-      (diskOk ? '' : '<p class="hint">' + escapeHtml(diskHint) + '</p>');
   }
 
   /**
@@ -1556,20 +1549,20 @@
       return;
     }
 
-    var diskOk = info && info.diskLimitSupported;
-    dot.classList.add(diskOk ? 'ok' : 'warn');
-    text.textContent = '运行时 ' + (info.driver || 'docker') + ' ' + info.version;
+    dot.classList.add('ok');
+    // 侧栏只表达「可用/不可用」，驱动名与版本号是诊断信息，归设置页。
+    text.textContent = '运行时就绪';
   }
 
-  /** 更新底部状态栏。 */
+  /**
+   * 更新底部状态栏。
+   *
+   * 状态栏只承载「当前动作的反馈」与「运行中容器数」——总量统计已在
+   * 各页的统计条里，重复展示会把状态栏变成第二条统计行。
+   */
   function updateStatusBar(summary, containers) {
-    if (summary) {
-      $('statusStorage').textContent =
-        '存储 ' + formatBytes(summary.totalBytes) +
-        ' · ' + summary.repositoryCount + ' 个仓库';
-    }
-    if (typeof containers === 'number') {
-      $('statusContainers').textContent = '容器 ' + containers;
+    if (typeof containers === 'number' && containers > 0) {
+      $('statusStorage').textContent = containers + ' 个容器运行中';
     }
   }
 
@@ -1618,9 +1611,9 @@
       title: '导入导出',
       subtitle: '离线镜像搬运与格式转换',
       tools: [
-        { id: 'importButton', label: '导入归档', primary: true },
+        { id: 'importButton', label: '导入', primary: true },
         { sep: true },
-        { id: 'refreshArchiveButton', label: '刷新归档', tool: true }
+        { id: 'refreshArchiveButton', label: '刷新', tool: true }
       ]
     },
     users: {
@@ -1826,11 +1819,11 @@
 
   /** 渲染统计条（紧凑单行，替代大卡片）。 */
   function renderStatStrip(data) {
+    // 只保留决策相关的两项：有多少仓库、占多少空间。
+    // 镜像层/数据块数属实现细节，运维视图（存储运维）里另有完整呈现。
     var items = [
       { label: '仓库', value: String(data.repositoryCount || 0) },
-      { label: '镜像层', value: String(data.layerCount || 0) },
-      { label: '数据块', value: String(data.blobCount || 0) },
-      { label: '占用空间', value: formatBytes(data.totalBytes) }
+      { label: '占用', value: formatBytes(data.totalBytes) }
     ];
     $('statStrip').innerHTML = items.map(function (item) {
       return '<div class="stat-item">' +
@@ -1911,7 +1904,7 @@
   function renderContainers() {
     if (!state.containers.length) {
       $('containerTableHost').innerHTML =
-        '<div class="empty">暂无容器。点击上方「部署」创建，或执行 <code>xrepo container run</code>。</div>';
+        '<div class="empty">暂无容器</div>';
       return;
     }
 
@@ -1954,10 +1947,10 @@
     }).join('');
 
     $('containerTableHost').innerHTML =
-      '<table><thead><tr><th style="width:16%">名称</th><th style="width:24%">镜像</th>' +
-      '<th style="width:9%">状态</th><th style="width:20%">资源限制</th>' +
-      '<th style="width:11%">端口</th><th style="width:8%">部署人</th>' +
-      '<th style="width:12%"></th></tr></thead><tbody>' + rows + '</tbody></table>';
+      '<table><thead><tr><th scope="col" style="width:16%">名称</th><th scope="col" style="width:24%">镜像</th>' +
+      '<th scope="col" style="width:9%">状态</th><th scope="col" style="width:20%">资源限制</th>' +
+      '<th scope="col" style="width:11%">端口</th><th scope="col" style="width:8%">部署人</th>' +
+      '<th scope="col" style="width:12%"></th></tr></thead><tbody>' + rows + '</tbody></table>';
   }
 
   /** 格式化 MB 数值。 */
@@ -1994,9 +1987,9 @@
       }).join('');
 
       $('userTableHost').innerHTML =
-        '<table><thead><tr><th style="width:18%">用户名</th><th style="width:24%">显示名</th>' +
-        '<th style="width:14%">角色</th><th style="width:10%">状态</th>' +
-        '<th style="width:22%">最近登录</th><th></th></tr></thead><tbody>' + rows + '</tbody></table>';
+        '<table><thead><tr><th scope="col" style="width:18%">用户名</th><th scope="col" style="width:24%">显示名</th>' +
+        '<th scope="col" style="width:14%">角色</th><th scope="col" style="width:10%">状态</th>' +
+        '<th scope="col" style="width:22%">最近登录</th><th scope="col"></th></tr></thead><tbody>' + rows + '</tbody></table>';
     }).catch(function (error) {
       $('userTableHost').innerHTML = '<div class="empty">' + escapeHtml(error.message) + '</div>';
     });
@@ -2016,10 +2009,10 @@
       });
       if (!rows.length) {
         $('volumesTableHost').innerHTML =
-          '<div class="empty">暂无绑定挂载。部署容器时用 -v 宿主目录:容器目录 挂载数据。</div>';
+          '<div class="empty">暂无绑定挂载</div>';
         return;
       }
-      var html = '<table><thead><tr><th>宿主目录</th><th>容器路径</th><th>模式</th><th>使用它的容器</th><th>状态</th></tr></thead><tbody>';
+      var html = '<table><thead><tr><th scope="col">宿主目录</th><th scope="col">容器路径</th><th scope="col">模式</th><th scope="col">使用它的容器</th><th scope="col">状态</th></tr></thead><tbody>';
       rows.forEach(function (r) {
         html += '<tr>' +
           '<td class="mono">' + escapeHtml(r.source) + '</td>' +
@@ -2052,10 +2045,10 @@
         '<div class="stat"><span class="stat-k">端口映射</span><span class="stat-v">' + portCount + '</span></div>';
 
       if (!running.length) {
-        $('networksTableHost').innerHTML = '<div class="empty">暂无运行中的容器</div>';
+        $('networksTableHost').innerHTML = '<div class="empty">暂无容器</div>';
         return;
       }
-      var html = '<table><thead><tr><th>容器</th><th>网络模式</th><th>端口映射</th></tr></thead><tbody>';
+      var html = '<table><thead><tr><th scope="col">容器</th><th scope="col">网络模式</th><th scope="col">端口映射</th></tr></thead><tbody>';
       running.forEach(function (c) {
         var ports = (c.ports || []).map(function (p) {
           return p.hostPort + '→' + p.containerPort + '/' + (p.protocol || 'tcp');
@@ -2092,9 +2085,9 @@
     var registryHost = (window.__bootInfo && window.__bootInfo.registryHost) || location.host;
     $('settingsSources').innerHTML =
       settingItem('本机仓库地址', '<code>' + escapeHtml(registryHost) + '</code>') +
-      settingItem('Docker Hub 镜像源', '服务端环境变量 XREPO_REGISTRY_MIRROR，或 pull --mirror 指定') +
-      settingItem('构建上下文', '服务端本地目录（xrepo build -t 标签 上下文目录）') +
-      settingItem('内网离线镜像', '预载 VM 资产到 <code>~/Library/Application Support/xrepo-desktop/vm/</code>');
+      settingItem('Docker Hub 镜像源', '<code>XREPO_REGISTRY_MIRROR</code>') +
+      settingItem('构建上下文', '服务端本地目录') +
+      settingItem('VM 资产目录', '<code>~/Library/Application Support/xrepo-desktop/vm/</code>');
   }
 
   // settingItem 渲染设置项。
@@ -2125,9 +2118,9 @@
       }).join('');
 
       $('auditTableHost').innerHTML =
-        '<table><thead><tr><th style="width:15%">时间</th><th style="width:11%">操作人</th>' +
-        '<th style="width:20%">动作</th><th style="width:30%">对象</th>' +
-        '<th style="width:9%">结果</th><th style="width:12%">来源 IP</th></tr></thead><tbody>' +
+        '<table><thead><tr><th scope="col" style="width:15%">时间</th><th scope="col" style="width:11%">操作人</th>' +
+        '<th scope="col" style="width:20%">动作</th><th scope="col" style="width:30%">对象</th>' +
+        '<th scope="col" style="width:9%">结果</th><th scope="col" style="width:12%">来源 IP</th></tr></thead><tbody>' +
         rows + '</tbody></table>';
     }).catch(function (error) {
       $('auditTableHost').innerHTML = '<div class="empty">' + escapeHtml(error.message) + '</div>';
@@ -2176,7 +2169,15 @@
   function switchView(name) {
     var items = document.querySelectorAll('.nav-item');
     Array.prototype.forEach.call(items, function (item) {
-      item.classList.toggle('active', item.dataset.view === name);
+      var active = item.dataset.view === name;
+      item.classList.toggle('active', active);
+      // aria-current 让读屏与自动化工具直接拿到「当前在哪一页」，
+      // 不必解析 CSS 类判定。
+      if (active) {
+        item.setAttribute('aria-current', 'page');
+      } else {
+        item.removeAttribute('aria-current');
+      }
     });
 
     var views = document.querySelectorAll('.view');
@@ -2188,7 +2189,6 @@
 
     var meta = VIEW_META[name] || VIEW_META.repositories;
     $('pageTitle').textContent = meta.title;
-    if ($('pageSubtitle')) { $('pageSubtitle').textContent = meta.subtitle || ''; }
     // 桌面模式下窗口标题会跟随 document.title，形成原生软件的观感。
     document.title = meta.title + ' · xrepo 镜像仓库';
 
@@ -2642,8 +2642,8 @@
           '<td class="num">' + escapeHtml(formatBytes(item.sizeBytes)) + '</td>' +
           '<td class="mono">' + escapeHtml(formatTime(item.modifiedAt)) + '</td></tr>';
       }).join('');
-      host.innerHTML = '<table><thead><tr><th>文件名</th><th class="num">体积</th>' +
-        '<th>修改时间</th></tr></thead><tbody>' + rows + '</tbody></table>';
+      host.innerHTML = '<table><thead><tr><th scope="col">文件名</th><th scope="col" class="num">体积</th>' +
+        '<th scope="col">修改时间</th></tr></thead><tbody>' + rows + '</tbody></table>';
     }).catch(function () { /* 归档列表失败不影响主流程 */ });
   }
 
@@ -2663,10 +2663,9 @@
       $('userLabel').textContent = '未授权';
       document.querySelector('.content').innerHTML =
         '<div class="panel"><div class="panel-body" style="padding:48px 24px;text-align:center;">' +
-        '<p style="font-size:15px;font-weight:600;margin-bottom:8px;">无法访问镜像仓库服务</p>' +
-        '<p class="hint" style="margin-bottom:16px;">' + escapeHtml(error.message) + '</p>' +
-        '<p class="hint">服务器部署版需要通过 <code>xrepo login</code> 获取令牌后访问；' +
-        '桌面版会自动创建本机会话。</p>' +
+        '<p style="font-size:14px;font-weight:600;margin-bottom:6px;">无法访问镜像仓库服务</p>' +
+        '<p class="error-detail">' + escapeHtml(error.message) + '</p>' +
+        '<p class="error-detail mono">xrepo login</p>' +
         '</div></div>';
     });
   }
