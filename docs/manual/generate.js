@@ -686,6 +686,18 @@ bodyChildren.push(callout("磁盘限制说明", "native 与 vm 驱动暂不支�
 bodyChildren.push(h1("9. macOS 桌面版与内嵌虚拟机"));
 bodyChildren.push(h2("9.1 桌面软件特性"));
 bodyChildren.push(body("桌面软件打开即用：无登录页，本机模式自动以管理员身份工作；服务只监听 127.0.0.1，不向局域网暴露；窗口大小自动记忆，界面为原生软件风格。镜像仓库功能开箱即用，容器功能由内嵌 Linux 虚拟机提供。"));
+bodyChildren.push(h2("9.1.1 界面设计取向"));
+bodyChildren.push(body("控制台按「目标简单、架构简单、设计简单、实现简单」设计：每页只呈现数据与动作，不放标语、提示文字与次要标签。若某处信息删掉后不易理解，做法是调整布局而不是补回说明文字。具体约定如下。"));
+bodyChildren.push(tableCaption("表 9-0 界面约定"));
+bodyChildren.push(bizTable(["约定", "做法"], [30, 70], [
+  ["侧栏", "仅入口列表，不设分组标题；运行时状态用底部圆点表达，不显示驱动名与版本"],
+  ["标题栏", "页面标题 + 服务地址 + 当前用户。不设页面副标题"],
+  ["统计条", "只保留决策相关项（仓库数、占用空间）；镜像层与数据块数归运维页"],
+  ["状态栏", "仅反馈运行中容器数，不重复统计条内容"],
+  ["异常信息", "正常态不占位；仅当容器运行时不可用时展开诊断与修复命令"],
+  ["空状态", "陈述事实（如「暂无容器」），动作在工具栏，不做操作教学"],
+  ["表格", "表头带 scope 语义，当前导航项带 aria-current，便于读屏与自动化工具"],
+]));
 bodyChildren.push(h2("9.2 内嵌虚拟机原理"));
 bodyChildren.push(body("macOS 内核不是 Linux，无法原生运行 Linux 容器。xrepo 采用与 Docker Desktop 相同的路径：用 Apple Virtualization.framework 启动一个 Alpine Linux 虚拟机，虚拟机内运行与宿主机同一套代码编译的 xrepo 引擎。宿主机与虚拟机之间通过虚拟机监控器直连通道（virtio-vsock）通信，不依赖 IP 网络与 DHCP，任何 macOS 版本可用；镜像从宿主机仓库经该通道流入虚拟机。首次部署容器时自动准备虚拟机资产（内核、busybox、引擎二进制与模块），此后复用。宿主机目录卷挂载（-v）与镜像构建（build）在虚拟机模式下同样可用：部署或构建前，宿主机目录自动打包同步到虚拟机内（挂载源改写为虚拟机内路径），构建产物经导出回灌宿主机仓库持久保存。"));
 bodyChildren.push(tableCaption("表 9-1 虚拟机资产清单"));
@@ -837,6 +849,7 @@ bodyChildren.push(numbered("maint-steps", "在 Word 或 WPS 中打开核对目�
 bodyChildren.push(h2("14.3 版本记录"));
 bodyChildren.push(tableCaption("表 14-2 版本记录"));
 bodyChildren.push(bizTable(["日期", "文档版本", "xrepo 版本", "变更摘要"], [16, 14, 16, 54], [
+  ["2026-11-17", "V1.11", "1.0.0", "控制台界面精简（Linear/备忘录式）：删除品牌副标题、侧栏三分组标题、各页副标题与面板说明文字、重复的面板标题；统计条 4 项收敛为 2 项，状态栏去重；容器页运行时信息表改为仅异常时展开，仓库详情的 CLI 命令改为标题栏「复制拉取命令」动作，导入页删除与工具栏重复的按钮；修复设置页引用未定义 CSS 变量（--line/--muted/--mono）导致边框与等宽字体未生效；全部表头补 scope、导航补 aria-current"],
   ["2026-11-17", "V1.10", "1.0.0", "命令命名空间补齐：image（ls/rm/prune/inspect/tag/pull/push/history，新增 GET /repositories/*/tags/:tag/layers 层清单接口）、system（df/prune/info/gc）、repo（list/tags/delete）；prune 覆盖「已丢失」容器状态、container prune 补路由；镜像实际大小口径统一——修复解压测量在下载前执行导致恒为 0 的缺陷，仓库统计改按标签实际体积汇总，images/repo list/repo tags 三处口径一致"],
   ["2026-11-16", "V1.9", "1.0.0", "VM 模式能力补全：宿主机卷目录同步（-v 在虚拟机模式可用，挂载源自动改写）、镜像构建分发（上下文同步→基础镜像预导入→VM 内构建→产物回灌宿主机仓库）、inspect 按 docker 语义自动识别容器/仓库；缺陷修复：短名镜像解析（alpine:3.19 自动归一 library/）、exec setns 系统调用号（arm64）、容器根目录与 /dev 设备权限（非 root 进程可正常读文件，nginx 不再需要 user root 变通）、服务重启不再误杀虚拟机、构建产物 manifest 补齐描述符 Size、镜像层隐式父目录统一 0755"],
   ["2026-11-08", "V1.8", "1.0.0", "Docker CLI 全套对标：ps(-a/-q/-n/-l/默认仅运行中/列序对齐 docker)、rm(容器感知分发+-f)、rmi(-f+按镜像短 ID 删除)、run(-d/--rm/-i/-t/-q/--entrypoint)、exec(setns 进入容器 namespace 执行，-u/-w/-e)、top、rename、wait、port、kill、container/image/system prune、login(-p+位置参数)、version(Client/Server 两段式)；镜像大小修正（从 manifest 层+配置体积之和计算）；拉取进度 SSE 流式输出"],
@@ -926,7 +939,7 @@ const doc = new Document({
         englishLabel: "XREPO OPERATION MANUAL",
         metaLines: [
           "适用版本：xrepo 1.0.0",
-          "文档版本：V1.10（2026-11-17）",
+          "文档版本：V1.11（2026-11-17）",
           "维护约定：命令变更后须同步更新本手册",
         ],
         footerLeft: "xrepo 开源项目",
