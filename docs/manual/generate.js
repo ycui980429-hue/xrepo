@@ -615,7 +615,7 @@ bodyChildren.push(bizTable(["命令", "说明", "示例"], [20, 40, 40], [
   ["image prune", "清理悬空镜像数据", "xrepo image prune --force"],
   ["gc", "垃圾回收无引用数据块", "xrepo gc（预演）；xrepo gc --dry-run=false（执行）"],
   ["audit", "查询操作审计日志", "xrepo audit --action image.push --page-size 10"],
-  ["user", "用户管理：创建、改密、停用", "xrepo user list；xrepo user create --username dev --password xxx --role developer"],
+  ["user", "用户管理（服务端 API / CLI；控制台已移除该页）", "xrepo user list；xrepo user create --username dev --password xxx --role developer"],
   ["task", "导入任务查询与监控", "xrepo task list；xrepo task get <任务号>"],
   ["archive", "查看服务端导出归档目录", "xrepo archive ls"],
   ["repo", "仓库管理", "xrepo repo list；xrepo repo get library/nginx"],
@@ -851,6 +851,7 @@ bodyChildren.push(numbered("maint-steps", "在 Word 或 WPS 中打开核对目�
 bodyChildren.push(h2("14.3 版本记录"));
 bodyChildren.push(tableCaption("表 14-2 版本记录"));
 bodyChildren.push(bizTable(["日期", "文档版本", "xrepo 版本", "变更摘要"], [16, 14, 16, 54], [
+  ["2026-11-22", "V1.13", "1.0.0", "控制台移除用户管理页：本机模式（localNoAuth）与单管理员场景无需账号管理，侧栏入口、用户列表、新建用户弹窗及全部关联脚本删除；服务端 /api/v1/users 接口与 CLI user 命令保留（多用户 Registry 场景仍可用，审计日志继续记录操作人）；快捷键 Ctrl+1..5 重排为 仓库/容器/导入导出/运维/审计"],
   ["2026-11-22", "V1.12", "1.0.0", "控制台样式推翻重做：全新设计系统（白底细线、靛蓝单强调色、16px 描边 SVG 图标替代字符图标、亮色侧栏、hairline 表格）；控制台编进服务端二进制（go:embed），修复 deb/rpm 安装后无界面与 launchd 启动时界面 404（旧实现依赖工作目录查找磁盘文件）；部署弹窗精简字段文案，格式提示移入 placeholder；清理已失效的镜像下拉死引用（ctImageSelect，此前点击部署按钮必抛 JS 错误）"],
   ["2026-11-17", "V1.11", "1.0.0", "控制台界面精简（Linear/备忘录式）：删除品牌副标题、侧栏三分组标题、各页副标题与面板说明文字、重复的面板标题；统计条 4 项收敛为 2 项，状态栏去重；容器页运行时信息表改为仅异常时展开，仓库详情的 CLI 命令改为标题栏「复制拉取命令」动作，导入页删除与工具栏重复的按钮；修复设置页引用未定义 CSS 变量（--line/--muted/--mono）导致边框与等宽字体未生效；全部表头补 scope、导航补 aria-current"],
   ["2026-11-17", "V1.10", "1.0.0", "命令命名空间补齐：image（ls/rm/prune/inspect/tag/pull/push/history，新增 GET /repositories/*/tags/:tag/layers 层清单接口）、system（df/prune/info/gc）、repo（list/tags/delete）；prune 覆盖「已丢失」容器状态、container prune 补路由；镜像实际大小口径统一——修复解压测量在下载前执行导致恒为 0 的缺陷，仓库统计改按标签实际体积汇总，images/repo list/repo tags 三处口径一致"],
@@ -942,7 +943,7 @@ const doc = new Document({
         englishLabel: "XREPO OPERATION MANUAL",
         metaLines: [
           "适用版本：xrepo 1.0.0",
-          "文档版本：V1.12（2026-11-22）",
+          "文档版本：V1.13（2026-11-22）",
           "维护约定：命令变更后须同步更新本手册",
         ],
         footerLeft: "xrepo 开源项目",

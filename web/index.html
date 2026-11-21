@@ -482,7 +482,6 @@
   <symbol id="i-network" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></symbol>
   <symbol id="i-transfer" viewBox="0 0 24 24"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></symbol>
   <symbol id="i-ops" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></symbol>
-  <symbol id="i-users" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></symbol>
   <symbol id="i-audit" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></symbol>
   <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol>
 </svg>
@@ -501,7 +500,6 @@
       <button class="nav-item" data-view="networks"><svg class="nav-icon"><use href="#i-network"/></svg><span>网络</span></button>
       <button class="nav-item" data-view="import"><svg class="nav-icon"><use href="#i-transfer"/></svg><span>导入导出</span></button>
       <button class="nav-item" data-view="ops"><svg class="nav-icon"><use href="#i-ops"/></svg><span>存储运维</span></button>
-      <button class="nav-item" data-view="users"><svg class="nav-icon"><use href="#i-users"/></svg><span>用户</span></button>
       <button class="nav-item" data-view="audit"><svg class="nav-icon"><use href="#i-audit"/></svg><span>审计日志</span></button>
       <button class="nav-item" data-view="settings"><svg class="nav-icon"><use href="#i-settings"/></svg><span>设置</span></button>
     </nav>
@@ -567,11 +565,6 @@
           <div class="panel-head"><h2>命令行对照</h2></div>
           <div class="panel-body"><div class="code-block" id="cliCommands"></div></div>
         </div>
-      </section>
-
-      <!-- 用户 -->
-      <section class="view" id="view-users">
-        <div id="userTableHost"><div class="empty">加载中…</div></div>
       </section>
 
       <!-- 审计日志 -->
@@ -710,42 +703,6 @@
     <div class="modal-foot">
       <button class="btn btn-secondary" data-close="deployModal">取消</button>
       <button class="btn btn-primary" id="submitDeployButton">部署并启动</button>
-    </div>
-  </div>
-</div>
-
-<!-- 新建用户 -->
-<div class="modal-mask" id="userModal">
-  <div class="modal">
-    <div class="modal-head">
-      <h3>新建用户</h3>
-      <button class="modal-close" data-close="userModal" aria-label="关闭">&times;</button>
-    </div>
-    <div class="modal-body">
-      <div class="field">
-        <label for="newUsername">用户名</label>
-        <input id="newUsername" type="text" autocomplete="off">
-      </div>
-      <div class="field">
-        <label for="newPassword">初始密码</label>
-        <input id="newPassword" type="password" autocomplete="new-password" placeholder="至少 8 位">
-      </div>
-      <div class="field">
-        <label for="newDisplayName">显示名</label>
-        <input id="newDisplayName" type="text">
-      </div>
-      <div class="field">
-        <label for="newRole">角色</label>
-        <select id="newRole">
-          <option value="developer">开发者（可推送）</option>
-          <option value="reader">只读用户（仅拉取）</option>
-          <option value="admin">管理员</option>
-        </select>
-      </div>
-    </div>
-    <div class="modal-foot">
-      <button class="btn btn-secondary" data-close="userModal">取消</button>
-      <button class="btn btn-primary" id="submitUserButton">创建</button>
     </div>
   </div>
 </div>
@@ -949,7 +906,6 @@
     loadRepositories();
     loadContainers();
     if (state.user && state.user.role === 'admin') {
-      loadUsers();
       loadAudit();
       loadOpsStats();
     }
@@ -1209,14 +1165,6 @@
         { id: 'refreshArchiveButton', label: '刷新', tool: true }
       ]
     },
-    users: {
-      title: '用户',
-      tools: [
-        { id: 'createUserButton', label: '新建用户', primary: true },
-        { sep: true },
-        { id: 'refreshUsersButton', label: '刷新', tool: true }
-      ]
-    },
     audit: {
       title: '审计日志',
       tools: [
@@ -1311,10 +1259,6 @@
       case 'import':
         bind('importButton', handleImportSubmit);
         bind('refreshArchiveButton', function () { loadArchives(); });
-        break;
-      case 'users':
-        bind('createUserButton', function () { $('userModal').classList.add('visible'); });
-        bind('refreshUsersButton', function () { loadUsers(); });
         break;
       case 'audit':
         bind('refreshAuditButton', function () { loadAudit(); });
@@ -1498,41 +1442,6 @@
   }
 
   // ---------------------------------------------------------------- 用户与审计
-  /** 加载用户列表。 */
-  function loadUsers() {
-    api('/users?page=1&pageSize=100').then(function (data) {
-      var users = data.items || [];
-      if (!users.length) {
-        $('userTableHost').innerHTML = '<div class="empty">暂无用户</div>';
-        return;
-      }
-      var rows = users.map(function (user) {
-        var roleBadge = user.role === 'admin'
-          ? '<span class="badge badge-admin">管理员</span>'
-          : '<span class="badge">' + escapeHtml(roleLabel(user.role)) + '</span>';
-        var status = user.enabled
-          ? '<span class="badge badge-success">启用</span>'
-          : '<span class="badge badge-failure">禁用</span>';
-        return '<tr>' +
-          '<td class="mono">' + escapeHtml(user.username) + '</td>' +
-          '<td>' + escapeHtml(user.displayName || '—') + '</td>' +
-          '<td>' + roleBadge + '</td>' +
-          '<td>' + status + '</td>' +
-          '<td>' + escapeHtml(formatTime(user.lastLoginAt)) + '</td>' +
-          '<td><button class="btn btn-danger btn-sm delete-user" data-id="' +
-            escapeHtml(user.id) + '" data-name="' + escapeHtml(user.username) + '">删除</button></td>' +
-          '</tr>';
-      }).join('');
-
-      $('userTableHost').innerHTML =
-        '<table><thead><tr><th scope="col" style="width:18%">用户名</th><th scope="col" style="width:24%">显示名</th>' +
-        '<th scope="col" style="width:14%">角色</th><th scope="col" style="width:10%">状态</th>' +
-        '<th scope="col" style="width:22%">最近登录</th><th scope="col"></th></tr></thead><tbody>' + rows + '</tbody></table>';
-    }).catch(function (error) {
-      $('userTableHost').innerHTML = '<div class="empty">' + escapeHtml(error.message) + '</div>';
-    });
-  }
-
   /** 加载审计日志。 */
   // loadVolumes 汇总各容器的绑定挂载（对标 Docker Desktop Volumes 页）。
   function loadVolumes() {
@@ -1688,7 +1597,6 @@
     repositories: '镜像仓库',
     containers: '容器',
     import: '导入导出',
-    users: '用户',
     audit: '审计日志',
     ops: '运维'
   };
@@ -1746,8 +1654,6 @@
       loadArchives();
     } else if (name === 'audit') {
       loadAudit();
-    } else if (name === 'users') {
-      loadUsers();
     } else if (name === 'ops') {
       loadOpsStats();
     }
@@ -1818,47 +1724,6 @@
         toast('标签已删除', 'success');
         openRepository(repoName);
         loadRepositories();
-      }).catch(function (error) {
-        toast(error.message, 'error');
-      });
-    });
-
-    // 新建用户（按钮由工具栏动态创建，这里只处理提交）。
-    on('submitUserButton', 'click', function () {
-      var username = $('newUsername').value.trim();
-      var password = $('newPassword').value;
-      if (!username || !password) {
-        toast('请填写用户名与密码', 'error');
-        return;
-      }
-      api('/users', {
-        method: 'POST',
-        json: {
-          username: username,
-          password: password,
-          displayName: $('newDisplayName').value.trim(),
-          role: $('newRole').value
-        }
-      }).then(function () {
-        toast('用户创建成功', 'success');
-        $('userModal').classList.remove('visible');
-        $('newUsername').value = '';
-        $('newPassword').value = '';
-        $('newDisplayName').value = '';
-        loadUsers();
-      }).catch(function (error) {
-        toast(error.message, 'error');
-      });
-    });
-
-    // 删除用户。
-    on('userTableHost', 'click', function (event) {
-      var button = event.target.closest('.delete-user');
-      if (!button) { return; }
-      if (!confirm('确认删除用户 ' + button.dataset.name + '？')) { return; }
-      api('/users/' + button.dataset.id, { method: 'DELETE' }).then(function () {
-        toast('用户已删除', 'success');
-        loadUsers();
       }).catch(function (error) {
         toast(error.message, 'error');
       });
@@ -2225,7 +2090,7 @@
       // 说明：macOS 上 Cmd 组合多被系统菜单接管（Cmd+1 常为窗口操作），
       // 因此这里固定用 Ctrl，跨平台行为一致且不与菜单冲突。
       if (event.ctrlKey && !event.metaKey && event.key >= '1' && event.key <= '6') {
-        var order = ['repositories', 'containers', 'import', 'ops', 'users', 'audit'];
+        var order = ['repositories', 'containers', 'import', 'ops', 'audit'];
         var target = order[parseInt(event.key, 10) - 1];
         if (target) {
           event.preventDefault();
@@ -2249,7 +2114,6 @@
       case 'view-repositories': loadRepositories(); loadSummary(); break;
       case 'view-containers': loadContainers(); break;
       case 'view-import': loadArchives(); break;
-      case 'view-users': loadUsers(); break;
       case 'view-audit': loadAudit(); break;
       case 'view-ops': loadOpsStats(); break;
     }
