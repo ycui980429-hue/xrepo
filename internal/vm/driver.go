@@ -5,8 +5,8 @@ package vm
 import (
 	"bytes"
 	"context"
-	"encoding/binary"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/xrepo/xrepo/internal/netforward"
+	"github.com/xrepo/xrepo/internal/pkg/logx"
 	"github.com/xrepo/xrepo/internal/runtime"
 )
 
@@ -563,16 +564,19 @@ func (d *vmDriver) CreateContainer(ctx context.Context, spec runtime.ContainerSp
 	copy(mounts, spec.Mounts)
 	for i, mount := range mounts {
 		if !filepath.IsAbs(mount.Source) {
+			logx.Warn("卷跳过（非绝对路径）", "source", mount.Source)
 			continue
 		}
 		if _, statErr := os.Stat(mount.Source); statErr != nil {
 			// 宿主机不存在：按 VM 侧路径处理（同步目录、引擎数据路径等）。
+			logx.Warn("卷跳过（宿主路径不存在）", "source", mount.Source, "err", statErr.Error())
 			continue
 		}
 		vmPath, syncErr := d.UploadDir(ctx, mount.Source)
 		if syncErr != nil {
 			return "", fmt.Errorf("同步卷目录 %s 失败: %w", mount.Source, syncErr)
 		}
+		logx.Info("卷目录已同步到 VM", "source", mount.Source, "vmPath", vmPath)
 		mounts[i].Source = vmPath
 	}
 
@@ -615,6 +619,12 @@ func (d *vmDriver) CreateContainer(ctx context.Context, spec runtime.ContainerSp
 		return "", err
 	}
 
+	logx.Warn("VM deploy payload", "payload", func() string {
+		if len(payload) > 500 {
+			return string(payload[:500])
+		}
+		return string(payload)
+	}())
 	status, content, err := d.request(ctx, http.MethodPost, "/api/v1/containers", payload)
 	if err != nil {
 		return "", err
@@ -907,11 +917,14 @@ func (c *safeVsockConn) Close() (err error) {
 	return c.Conn.Close()
 }
 
-// Read 读取数据，吞掉底层库的 nil 解引用 panic（视为连接关闭）。
+// Read 读取数据。底层库 panic 意味着连接已失效（VM 关闭/设备回收），
+// 必须转成显式错误而不是 EOF——伪装 EOF 会把中途截断的请求体当成
+// 「正常读完」，服务端解包半截数据还返回 200（实测踩坑：14MB 卷目录
+// 上传被截成 2 个目录条目，文件全部丢失且静默成功）。
 func (c *safeVsockConn) Read(p []byte) (n int, err error) {
 	defer func() {
 		if recover() != nil {
-			n, err = 0, io.EOF
+			n, err = 0, net.ErrClosed
 		}
 	}()
 	return c.Conn.Read(p)

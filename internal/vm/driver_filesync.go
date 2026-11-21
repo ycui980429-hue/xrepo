@@ -17,13 +17,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"os"
 	"path/filepath"
 )
-
-// vmPathPrefix VM 引擎侧同步目录的统一前缀（相对引擎数据目录）。
-const vmPathPrefix = "agent"
 
 // UploadDir 把宿主机目录打包为 tar 并推送到 VM 引擎。
 //
@@ -43,30 +41,105 @@ func (d *vmDriver) UploadDir(ctx context.Context, localDir string) (string, erro
 		return "", fmt.Errorf("打包目录失败: %w", err)
 	}
 
-	rel := vmPathPrefix + "/" + subPathOf(localDir)
+	// 服务端 agent/upload 的 root 已是数据目录下的 agent/，
+	// 这里传相对子路径即可，不能重复带 agent/ 前缀（否则落位
+	// agent/agent/<hash>，路径不一致且易造成双重嵌套）。
+	rel := subPathOf(localDir)
 	baseURL, err := d.ensureRunning(ctx)
 	if err != nil {
 		return "", err
 	}
 
-	status, content, err := d.postBody(ctx, baseURL,
-		"/api/v1/agent/upload?path="+rel, "application/x-tar", body)
-	if err != nil {
-		return "", err
-	}
-	if status != http.StatusOK {
-		return "", fmt.Errorf("同步目录到 VM 失败（HTTP %d）: %s", status, truncateBody(content))
+	// 分块上传：vz vsock 连接的「客户端大块写入」不可靠——14MB 的 body
+	// 实测只有前 2KB 到达 VM 引擎（multipart 同样被截），而小 body 与
+	// 反方向（VM→mac）的大传输均正常。因此把 tar 切成 ≤512KB 的块串行
+	// 发送，服务端收齐后拼接解包，完整性由块数与校验和保证。
+	const chunkSize = 512 * 1024
+	total := (len(body) + chunkSize - 1) / chunkSize
+	if total == 0 {
+		total = 1
 	}
 
-	var payload struct {
-		Data struct {
-			Path string `json:"path"`
-		} `json:"data"`
+	sum := sha256.Sum256(body)
+	checksum := hex.EncodeToString(sum[:])
+
+	var vmPath string
+	for i := 0; i < total; i++ {
+		start := i * chunkSize
+		end := start + chunkSize
+		if end > len(body) {
+			end = len(body)
+		}
+		status, content, err := d.postChunk(ctx, baseURL, rel, i, total,
+			checksum, body[start:end])
+		if err != nil {
+			return "", fmt.Errorf("同步目录第 %d/%d 块失败: %w", i+1, total, err)
+		}
+		if status != http.StatusOK {
+			return "", fmt.Errorf("同步目录第 %d/%d 块失败（HTTP %d）: %s",
+				i+1, total, status, truncateBody(content))
+		}
+		// 最后一块：服务端解包完成，响应即携带 VM 内绝对路径
+		//（协议设计上没有独立的 finalize 请求——最后一块解包完成后
+		// 分块缓存即被清理，再发 finalize 必然报「缓存为空」）。
+		if i == total-1 {
+			var payload struct {
+				Data struct {
+					Path string `json:"path"`
+				} `json:"data"`
+			}
+			if err := json.Unmarshal(content, &payload); err != nil || payload.Data.Path == "" {
+				return "", fmt.Errorf("解析同步结果失败: %s", truncateBody(content))
+			}
+			vmPath = payload.Data.Path
+		}
 	}
-	if err := json.Unmarshal(content, &payload); err != nil || payload.Data.Path == "" {
-		return "", fmt.Errorf("解析同步结果失败: %s", truncateBody(content))
+	return vmPath, nil
+}
+
+// postBody 携带原始请求体 POST 到 VM 引擎（自动登录重试）。
+// 仅用于小 body（finalize 确认等），大数据一律走分块上传。
+func (d *vmDriver) postBody(ctx context.Context, baseURL, path string, body []byte) (int, []byte, error) {
+	url := baseURL + path
+	do := func() (int, []byte, error) {
+		request, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
+		if err != nil {
+			return 0, nil, err
+		}
+		request.Header.Set("Authorization", "Bearer "+d.currentToken())
+		response, err := d.client.Do(request)
+		if err != nil {
+			return 0, nil, err
+		}
+		defer func() { _ = response.Body.Close() }()
+		content, err := io.ReadAll(io.LimitReader(response.Body, 4<<20))
+		return response.StatusCode, content, err
 	}
-	return payload.Data.Path, nil
+
+	status, content, err := do()
+	if err != nil && ctx.Err() == nil {
+		// vsock 连接抖动重试一次。
+		status, content, err = do()
+		if err != nil {
+			return 0, nil, err
+		}
+	}
+	if status != http.StatusUnauthorized {
+		return status, content, nil
+	}
+	if _, loginErr := d.login(ctx, baseURL); loginErr != nil {
+		return status, content, nil
+	}
+	return do()
+}
+
+// postChunk 上传单个分块（小 body，vsock 传输可靠）。
+func (d *vmDriver) postChunk(ctx context.Context, baseURL, rel string,
+	index, total int, checksum string, chunk []byte) (int, []byte, error) {
+	status, content, err := d.postBody(ctx, baseURL,
+		fmt.Sprintf("/api/v1/agent/upload?path=%s&chunk=%d&total=%d&checksum=%s",
+			rel, index, total, checksum), chunk)
+	return status, content, err
 }
 
 // BuildRemote 在 VM 内执行镜像构建。
@@ -112,42 +185,60 @@ func (d *vmDriver) ExportImageStream(ctx context.Context, repository, tag string
 	return d.authorizedStream(ctx, baseURL, url)
 }
 
-// postBody 携带原始请求体 POST 到 VM 引擎（自动登录重试）。
-// baseURL 用于 401 时的重新登录。
-func (d *vmDriver) postBody(ctx context.Context, baseURL, path, contentType string, body []byte) (int, []byte, error) {
-	url := baseURL + path
-	do := func() (int, []byte, error) {
-		request, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
+// postStreamRaw 以 multipart 流式把数据 POST 到 VM 引擎。
+// 与镜像 import 的 postStream 同一条已验证的大体传输路径；
+// 401 时重新导出重试由调用方处理（body 是内存数据，直接重发）。
+func (d *vmDriver) postStreamRaw(ctx context.Context, baseURL, path string, data []byte) (int, io.ReadCloser, error) {
+	do := func() (int, io.ReadCloser, error) {
+		pipeReader, pipeWriter := io.Pipe()
+		multipartWriter := multipart.NewWriter(pipeWriter)
+		go func() {
+			part, err := multipartWriter.CreateFormFile("file", "dir.tar")
+			if err == nil {
+				_, err = io.Copy(part, bytes.NewReader(data))
+			}
+			closeErr := multipartWriter.Close()
+			if err != nil {
+				_ = pipeWriter.CloseWithError(err)
+				return
+			}
+			_ = pipeWriter.CloseWithError(closeErr)
+		}()
+
+		request, err := http.NewRequestWithContext(ctx, http.MethodPost,
+			baseURL+path, pipeReader)
 		if err != nil {
 			return 0, nil, err
 		}
-		request.Header.Set("Content-Type", contentType)
+		request.Header.Set("Content-Type", multipartWriter.FormDataContentType())
 		request.Header.Set("Authorization", "Bearer "+d.currentToken())
+
 		response, err := d.client.Do(request)
 		if err != nil {
 			return 0, nil, err
 		}
-		defer func() { _ = response.Body.Close() }()
-		content, err := io.ReadAll(io.LimitReader(response.Body, 4<<20))
-		return response.StatusCode, content, err
+		if response.StatusCode == http.StatusUnauthorized {
+			_ = response.Body.Close()
+			return response.StatusCode, nil, errUnauthorized
+		}
+		return response.StatusCode, response.Body, nil
 	}
 
-	status, content, err := do()
+	status, body, err := do()
 	if err != nil {
 		// vsock 连接抖动重试一次（与 request 一致）。
 		if ctx.Err() == nil {
-			status, content, err = do()
+			status, body, err = do()
 		}
 		if err != nil {
 			return 0, nil, err
 		}
 	}
 	if status != http.StatusUnauthorized {
-		return status, content, nil
+		return status, body, nil
 	}
 	if _, err := d.login(ctx, baseURL); err != nil {
-		// 登录失败时仍返回原响应，让上层按状态码报错。
-		return status, content, nil
+		return status, body, nil
 	}
 	return do()
 }

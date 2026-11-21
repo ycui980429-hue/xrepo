@@ -76,7 +76,7 @@ auth:
 runtime:
   driver: native
 log:
-  level: warn
+  level: info
   format: text
 XCONF
 
