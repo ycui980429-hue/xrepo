@@ -24,6 +24,7 @@ import (
 	"github.com/xrepo/xrepo/internal/pkg/logx"
 	"github.com/xrepo/xrepo/internal/registry"
 	"github.com/xrepo/xrepo/internal/service"
+	"github.com/xrepo/xrepo/web"
 )
 
 // Server HTTP 服务。
@@ -55,17 +56,31 @@ func (s *Server) SetWebAssets(assets fs.FS) {
 	s.webAssets = assets
 }
 
-// registerEmbeddedWebUI 挂载嵌入的前端资源。
-func (s *Server) registerEmbeddedWebUI() {
-	fileServer := http.FileServer(http.FS(s.webAssets))
+// registerEmbeddedWebUIFrom 挂载前端静态资源。
+func (s *Server) registerEmbeddedWebUIFrom(assets fs.FS) {
+	fileServer := http.FileServer(http.FS(assets))
 
 	s.engine.GET("/", func(c *gin.Context) {
-		serveIndexFromFS(c, s.webAssets, fileServer)
+		serveIndexFromFS(c, assets, fileServer)
 	})
 	s.engine.GET("/index.html", func(c *gin.Context) {
-		serveIndexFromFS(c, s.webAssets, fileServer)
+		serveIndexFromFS(c, assets, fileServer)
 	})
-	logx.Info("已挂载嵌入式控制台")
+	logx.Info("已挂载内置控制台")
+}
+
+// devWebAssets 开发覆盖：可执行文件同级存在 web/index.html 时返回
+// 磁盘文件系统，改前端不重编二进制；否则返回 nil（走内嵌资源）。
+func devWebAssets() fs.FS {
+	execPath, err := os.Executable()
+	if err != nil {
+		return nil
+	}
+	dir := filepath.Join(filepath.Dir(execPath), "web")
+	if _, err := os.Stat(filepath.Join(dir, "index.html")); err != nil {
+		return nil
+	}
+	return os.DirFS(dir)
 }
 
 // serveIndexFromFS 从嵌入资源返回首页。
@@ -136,12 +151,19 @@ func (s *Server) registerRoutes() {
 	registry.NewHandler(s.services).Register(s.engine.Group(""))
 
 	// 内置 Web 控制台静态资源：
-	// 桌面版通过 SetWebAssets 注入嵌入资源，CLI 版从磁盘查找。
-	if s.webAssets != nil {
-		s.registerEmbeddedWebUI()
-	} else {
-		s.registerWebUI()
+	// 默认使用编进二进制的 web.FS()——deb/rpm、launchd、手动 serve
+	// 全形态自带控制台，不依赖工作目录；桌面版可通过 SetWebAssets
+	// 注入自己的资源；开发覆盖：可执行文件同级存在 web/index.html
+	// 时优先读磁盘，改前端不重编。
+	assets := s.webAssets
+	if assets == nil {
+		// 开发覆盖命中才走磁盘，否则一律用内嵌资源。
+		assets = devWebAssets()
+		if assets == nil {
+			assets = web.FS()
+		}
 	}
+	s.registerEmbeddedWebUIFrom(assets)
 
 	// 统一 404 响应。
 	s.engine.NoRoute(func(c *gin.Context) {
@@ -154,35 +176,6 @@ func (s *Server) registerRoutes() {
 	})
 }
 
-// registerWebUI 挂载内置前端控制台。
-// 前端为单文件 SPA，由服务端直接托管，便于离线部署时零额外依赖。
-// 查找顺序：配置目录下的 web/ → 可执行文件同级的 web/ → 当前工作目录 web/。
-func (s *Server) registerWebUI() {
-	candidates := []string{
-		filepath.Join(s.cfg.Storage.RootDir, "..", "web", "index.html"),
-	}
-	if execPath, err := os.Executable(); err == nil {
-		candidates = append(candidates, filepath.Join(filepath.Dir(execPath), "web", "index.html"))
-	}
-	candidates = append(candidates, filepath.Join("web", "index.html"))
-
-	for _, candidate := range candidates {
-		if _, err := os.Stat(candidate); err != nil {
-			continue
-		}
-		abs, err := filepath.Abs(candidate)
-		if err != nil {
-			continue
-		}
-		s.engine.StaticFile("/", abs)
-		s.engine.StaticFile("/index.html", abs)
-		logx.Info("已挂载内置控制台", "path", abs)
-		return
-	}
-
-	// 未找到前端产物时仅提供 API，不影响服务启动。
-	logx.Warn("未找到内置控制台页面，仅提供 API 服务")
-}
 
 // Start 启动服务并阻塞，收到 SIGINT/SIGTERM 后优雅关闭。
 func (s *Server) Start() error {
