@@ -697,7 +697,7 @@ bodyChildren.push(bizTable(["约定", "做法"], [30, 70], [
   ["状态栏", "仅反馈运行中容器数"],
   ["异常信息", "正常态不占位；仅当容器运行时不可用时展开诊断与修复命令"],
   ["空状态", "陈述事实（如「暂无容器」），动作在工具栏，不做操作教学"],
-  ["可访问性", "全部表头带 scope、当前导航项带 aria-current、弹窗关闭钮带 aria-label"],
+  ["可访问性", "弹窗焦点管理与键盘交互由 Radix UI 承担；当前导航项带 aria-current"],
   ["交付形态", "控制台编进服务端二进制（go:embed），deb/rpm/launchd/手动 serve 全形态自带界面，无磁盘路径依赖"],
 ]));
 bodyChildren.push(h2("9.2 内嵌虚拟机原理"));
@@ -851,6 +851,7 @@ bodyChildren.push(numbered("maint-steps", "在 Word 或 WPS 中打开核对目�
 bodyChildren.push(h2("14.3 版本记录"));
 bodyChildren.push(tableCaption("表 14-2 版本记录"));
 bodyChildren.push(bizTable(["日期", "文档版本", "xrepo 版本", "变更摘要"], [16, 14, 16, 54], [
+  ["2026-11-30", "V1.14", "1.0.0", "控制台前端迁移 React + TypeScript + Tailwind CSS v4：UI 原语按 shadcn 模式基于 Radix UI 封装入库，数据层 TanStack Query，会话 Zustand，图标 lucide-react，toast sonner；功能与旧版 vanilla 单文件完全对齐（八视图/部署弹窗/GC/导入上传/快捷键/深链），构建仍编进二进制全形态自带；打包脚本集成前端构建并同步桌面版"],
   ["2026-11-22", "V1.13", "1.0.0", "控制台移除用户管理页：本机模式（localNoAuth）与单管理员场景无需账号管理，侧栏入口、用户列表、新建用户弹窗及全部关联脚本删除；服务端 /api/v1/users 接口与 CLI user 命令保留（多用户 Registry 场景仍可用，审计日志继续记录操作人）；快捷键 Ctrl+1..5 重排为 仓库/容器/导入导出/运维/审计"],
   ["2026-11-22", "V1.12", "1.0.0", "控制台样式推翻重做：全新设计系统（白底细线、靛蓝单强调色、16px 描边 SVG 图标替代字符图标、亮色侧栏、hairline 表格）；控制台编进服务端二进制（go:embed），修复 deb/rpm 安装后无界面与 launchd 启动时界面 404（旧实现依赖工作目录查找磁盘文件）；部署弹窗精简字段文案，格式提示移入 placeholder；清理已失效的镜像下拉死引用（ctImageSelect，此前点击部署按钮必抛 JS 错误）"],
   ["2026-11-17", "V1.11", "1.0.0", "控制台界面精简（Linear/备忘录式）：删除品牌副标题、侧栏三分组标题、各页副标题与面板说明文字、重复的面板标题；统计条 4 项收敛为 2 项，状态栏去重；容器页运行时信息表改为仅异常时展开，仓库详情的 CLI 命令改为标题栏「复制拉取命令」动作，导入页删除与工具栏重复的按钮；修复设置页引用未定义 CSS 变量（--line/--muted/--mono）导致边框与等宽字体未生效；全部表头补 scope、导航补 aria-current"],
@@ -943,7 +944,7 @@ const doc = new Document({
         englishLabel: "XREPO OPERATION MANUAL",
         metaLines: [
           "适用版本：xrepo 1.0.0",
-          "文档版本：V1.13（2026-11-22）",
+          "文档版本：V1.14（2026-11-30）",
           "维护约定：命令变更后须同步更新本手册",
         ],
         footerLeft: "xrepo 开源项目",
