@@ -43,8 +43,11 @@ export function AuditView() {
             </tr>
           </thead>
           <tbody>
-            {items.map((item, index) => (
-              <tr key={index} className="hover:bg-subtle">
+            {items.map((item) => (
+              <tr
+                key={`${item.createdAt}-${item.action}-${item.resource}-${item.username}`}
+                className="hover:bg-subtle"
+              >
                 <Td mono>{formatTime(item.createdAt)}</Td>
                 <Td>{item.username}</Td>
                 <Td mono>{item.action}</Td>

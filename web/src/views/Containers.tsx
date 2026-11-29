@@ -242,16 +242,26 @@ function DeployDialog({
       return;
     }
 
-    const portBindings = ports
+    // 逐行校验端口：非法输入在客户端报出行号，不等服务端 400。
+    const portBindings: { containerPort: number; hostPort?: number }[] = [];
+    for (const [lineNo, line] of ports
       .split("\n")
-      .map((line) => line.trim())
-      .filter(Boolean)
-      .map((line) => {
-        const parts = line.split(":");
-        return parts.length === 1
-          ? { containerPort: Number(parts[0]) }
-          : { hostPort: Number(parts[0]), containerPort: Number(parts[1]) };
-      });
+      .map((l, i) => [i + 1, l.trim()] as const)
+      .filter(([, l]) => l !== "")) {
+      const parts = line.split(":");
+      const host = parts.length === 2 ? Number(parts[0]) : undefined;
+      const container = Number(parts[parts.length - 1]);
+      const valid =
+        (parts.length === 1 || parts.length === 2) &&
+        parts.every((p) => /^\d+$/.test(p)) &&
+        container > 0 &&
+        (host === undefined || host > 0);
+      if (!valid) {
+        toast.error(`端口第 ${lineNo} 行不合法（格式：容器端口 或 宿主机:容器端口）`);
+        return;
+      }
+      portBindings.push(host !== undefined ? { hostPort: host, containerPort: container } : { containerPort: container });
+    }
 
     const envList = env
       .split("\n")

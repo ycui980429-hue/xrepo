@@ -2,8 +2,6 @@
 package server
 
 import (
-	"os/exec"
-	"runtime"
 	"context"
 	"errors"
 	"fmt"
@@ -11,8 +9,10 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"syscall"
 	"time"
 
@@ -64,15 +64,33 @@ func (s *Server) SetWebAssets(assets fs.FS) {
 func (s *Server) registerEmbeddedWebUIFrom(assets fs.FS) {
 	fileServer := http.FileServer(http.FS(assets))
 
+	// CSP：控制台无内联脚本（Vite 产物为外部文件），样式因组件库
+	// 使用内联 style 属性而放行 unsafe-inline；API 响应不受影响
+	//（仅挂在 UI 路由上）。
+	csp := "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'"
+	uiHeaders := func(c *gin.Context) {
+		c.Writer.Header().Set("Content-Security-Policy", csp)
+		c.Writer.Header().Set("X-Content-Type-Options", "nosniff")
+		c.Writer.Header().Set("X-Frame-Options", "DENY")
+	}
+
 	s.engine.GET("/", func(c *gin.Context) {
+		uiHeaders(c)
 		serveIndexFromFS(c, assets, fileServer)
 	})
 	s.engine.GET("/index.html", func(c *gin.Context) {
+		uiHeaders(c)
 		serveIndexFromFS(c, assets, fileServer)
 	})
 	s.engine.GET("/assets/:file", func(c *gin.Context) {
+		uiHeaders(c)
 		c.Writer.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 		fileServer.ServeHTTP(c.Writer, c.Request)
+	})
+	// 探针/健康检查常用 HEAD：与 GET 同处理（net/http 自动省 body）。
+	s.engine.HEAD("/", func(c *gin.Context) {
+		uiHeaders(c)
+		serveIndexFromFS(c, assets, fileServer)
 	})
 	logx.Info("已挂载内置控制台")
 }
@@ -184,7 +202,6 @@ func (s *Server) registerRoutes() {
 	})
 }
 
-
 // Start 启动服务并阻塞，收到 SIGINT/SIGTERM 后优雅关闭。
 func (s *Server) Start() error {
 	s.stopBackground = s.services.StartBackground()
@@ -275,7 +292,7 @@ func (s *Server) startVsockChannel() {
 			}
 			out, err := cmd.CombinedOutput()
 			if err != nil {
-				logx.Warn("VM 非 root 执行诊断：非 root 用户无法执行文件" +
+				logx.Warn("VM 非 root 执行诊断：非 root 用户无法执行文件"+
 					"（容器内 worker 类进程将无法工作），err 输出见字段",
 					"err", err, "输出", string(out))
 				return

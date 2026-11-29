@@ -64,14 +64,30 @@ export function ImportView() {
       form.append("overwrite", overwrite ? "true" : "false");
       if (namespace.trim()) form.append("targetNamespace", namespace.trim());
 
+      // XHR 而非 fetch：upload.onprogress 提供真实上传进度
+      //（fetch 的流式上传进度需要 duplex: "half" + 手动分块，兼容性差）。
       const token = sessionStorage.getItem("xrepo.token") ?? "";
-      const response = await fetch("/api/v1/images/import", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${token}` },
-        body: form,
+      const body = await new Promise<Record<string, unknown>>((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open("POST", "/api/v1/images/import");
+        xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+        xhr.upload.onprogress = (event) => {
+          if (event.lengthComputable) {
+            // 上传占 0-70%，服务端解析入库占 70-100%（无事件，到顶后置 100）。
+            setProgress(Math.max(5, Math.round((event.loaded / event.total) * 70)));
+          }
+        };
+        xhr.onload = () => {
+          try {
+            resolve(JSON.parse(xhr.responseText));
+          } catch {
+            reject(new Error(`服务端返回非 JSON 内容（HTTP ${xhr.status}）`));
+          }
+        };
+        xhr.onerror = () => reject(new Error("网络错误，上传中断"));
+        xhr.send(form);
       });
-      const body = await response.json().catch(() => ({ code: -1, message: "响应解析失败" }));
-      if (body.code !== 0) throw new Error(body.message || "导入失败");
+      if (body.code !== 0) throw new Error((body.message as string) || "导入失败");
 
       setProgress(100);
       const result = body.data as { importedCount: number; skippedCount: number };

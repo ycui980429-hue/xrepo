@@ -215,6 +215,7 @@ function CreateRepoDialog({
 }
 
 function RepoDetailDialog({ repo, onClose, onChanged }: { repo: string | null; onClose: () => void; onChanged: () => void }) {
+  const queryClient = useQueryClient();
   const tags = useQuery({
     queryKey: ["tags", repo],
     queryFn: () => api<Page<Tag>>(`/repositories/${repo}/tags?page=1&pageSize=200`),
@@ -226,7 +227,10 @@ function RepoDetailDialog({ repo, onClose, onChanged }: { repo: string | null; o
     try {
       await api(`/repositories/${repo}/tags/${tag}`, { method: "DELETE" });
       toast.success(`已删除 ${repo}:${tag}`);
-      void tags.refetch();
+      // 统一走失效：标签列表、仓库列表（标签数/占用随之变化）、概览。
+      void queryClient.invalidateQueries({ queryKey: ["tags", repo] });
+      void queryClient.invalidateQueries({ queryKey: ["repos"] });
+      void queryClient.invalidateQueries({ queryKey: ["summary"] });
       onChanged();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error));

@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { Suspense, lazy, useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { cn } from "@/lib/utils";
 import { Archive, Boxes, Clock, HardDrive, Network, Settings, Container, DownloadCloud } from "lucide-react";
@@ -9,14 +9,17 @@ import { SidebarItem } from "@/components/layout/SidebarItem";
 import { LoadError } from "@/components/ui/empty";
 import { Spinner } from "@/components/ui/spinner";
 import { useRuntimeEnabled } from "@/hooks/useRuntime";
-import { RepositoriesView } from "@/views/Repositories";
-import { ContainersView } from "@/views/Containers";
-import { VolumesView } from "@/views/Volumes";
-import { NetworksView } from "@/views/Networks";
-import { ImportView } from "@/views/Import";
-import { OpsView } from "@/views/Ops";
-import { AuditView } from "@/views/Audit";
-import { SettingsView } from "@/views/Settings";
+// 按视图代码分割：首屏只加载当前路由的 chunk，其余懒加载。
+const VIEWS: Record<string, React.LazyExoticComponent<React.ComponentType>> = {
+  repositories: lazy(() => import("@/views/Repositories").then((m) => ({ default: m.RepositoriesView }))),
+  containers: lazy(() => import("@/views/Containers").then((m) => ({ default: m.ContainersView }))),
+  volumes: lazy(() => import("@/views/Volumes").then((m) => ({ default: m.VolumesView }))),
+  networks: lazy(() => import("@/views/Networks").then((m) => ({ default: m.NetworksView }))),
+  import: lazy(() => import("@/views/Import").then((m) => ({ default: m.ImportView }))),
+  ops: lazy(() => import("@/views/Ops").then((m) => ({ default: m.OpsView }))),
+  audit: lazy(() => import("@/views/Audit").then((m) => ({ default: m.AuditView }))),
+  settings: lazy(() => import("@/views/Settings").then((m) => ({ default: m.SettingsView }))),
+};
 
 const NAV = [
   { view: "repositories", label: "镜像仓库", icon: Archive },
@@ -32,17 +35,6 @@ const NAV = [
 const TITLES: Record<string, string> = Object.fromEntries(NAV.map((n) => [n.view, n.label]));
 /** Ctrl+1..8 快速切换（与侧栏顺序一致）。 */
 const ORDER = NAV.map((n) => n.view);
-
-const VIEWS: Record<string, React.ComponentType> = {
-  repositories: RepositoriesView,
-  containers: ContainersView,
-  volumes: VolumesView,
-  networks: NetworksView,
-  import: ImportView,
-  ops: OpsView,
-  audit: AuditView,
-  settings: SettingsView,
-};
 
 export default function App() {
   const view = useRoute();
@@ -72,7 +64,16 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [queryClient]);
+
+  // 未知 hash（手工输入/旧书签）归一回首页，保持 URL 与视图一致。
+  // 规则：Hook 必须无条件调用，不能放在提前 return 之后——否则
+  // 加载态与就绪态的 Hook 数量不一致，React 直接卸载整棵树。
+  useEffect(() => {
+    if (loaded && !error && !VIEWS[view]) {
+      navigate("repositories");
+    }
+  }, [view, loaded, error]);
 
   if (!loaded) {
     return (
@@ -95,7 +96,7 @@ export default function App() {
     );
   }
 
-  const Current = VIEWS[view] ?? RepositoriesView;
+  const Current = VIEWS[view];
   const roleSuffix = user.role === "admin" ? "本机管理员" : roleLabel(user.role);
 
   return (
@@ -135,7 +136,17 @@ export default function App() {
           </div>
         </header>
         <main className="flex-1 overflow-y-auto px-4.5 pb-4">
-          <Current />
+          <Suspense
+            fallback={
+              <div className="space-y-px pt-1">
+                {Array.from({ length: 5 }).map((_, i) => (
+                  <div key={i} className="h-8 animate-pulse rounded bg-subtle" style={{ animationDelay: `${i * 60}ms` }} />
+                ))}
+              </div>
+            }
+          >
+            {Current && <Current />}
+          </Suspense>
         </main>
         <footer className="flex h-7 shrink-0 items-center justify-end border-t border-line px-4.5 text-[11px] text-ink-3">
           <StatusBar />

@@ -1,20 +1,10 @@
-import { useQuery } from "@tanstack/react-query";
-import { api, type Page } from "@/lib/api";
+import { useContainersAll } from "@/hooks/useContainersAll";
 import { Table, Th, Td } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Empty, LoadError, TableSkeleton } from "@/components/ui/empty";
 
-interface ContainerItem {
-  name: string;
-  stateLabel: string;
-  mounts: { source: string; target: string; readOnly: boolean }[];
-}
-
 export function VolumesView() {
-  const query = useQuery({
-    queryKey: ["volumes"],
-    queryFn: () => api<Page<ContainerItem>>("/containers?state=&page=1&pageSize=200"),
-  });
+  const query = useContainersAll();
 
   const rows = (query.data?.items ?? []).flatMap((c) =>
     (c.mounts ?? []).map((m) => ({ ...m, container: c.name, stateLabel: c.stateLabel })),

@@ -1,0 +1,1 @@
+import{g as e,u as t,v as n}from"./index-CiJ__xIo.js";n();var r=e();function i({className:e,children:n}){return(0,r.jsx)(`pre`,{className:t(`cursor-text select-text whitespace-pre-wrap break-all rounded-[6px] bg-subtle p-3 font-mono text-[12px] leading-relaxed`,e),children:n})}export{i as t};

@@ -1,21 +1,10 @@
-import { useQuery } from "@tanstack/react-query";
-import { api, type Page } from "@/lib/api";
+import { useContainersAll } from "@/hooks/useContainersAll";
 import { Table, Th, Td } from "@/components/ui/table";
 import { Empty, LoadError, TableSkeleton } from "@/components/ui/empty";
 import { Stat, StatStrip } from "@/components/ui/stat";
 
-interface ContainerItem {
-  name: string;
-  networkMode?: string;
-  state: string;
-  ports: { hostPort: number; containerPort: number; protocol?: string }[];
-}
-
 export function NetworksView() {
-  const query = useQuery({
-    queryKey: ["networks"],
-    queryFn: () => api<Page<ContainerItem>>("/containers?state=&page=1&pageSize=200"),
-  });
+  const query = useContainersAll();
 
   const running = (query.data?.items ?? []).filter((c) => c.state === "running");
   const portCount = running.reduce((sum, c) => sum + (c.ports?.length ?? 0), 0);
@@ -23,7 +12,7 @@ export function NetworksView() {
   return (
     <div className="space-y-3.5">
       <div className="rounded-lg border border-line px-3.5 py-3">
-        <StatStrip className="pb-0 pt-0">
+        <StatStrip>
           <Stat label="默认网络" value="xrepo0" />
           <Stat label="网段" value="10.66.0.0/16" />
           <Stat label="网关" value="10.66.0.1" />

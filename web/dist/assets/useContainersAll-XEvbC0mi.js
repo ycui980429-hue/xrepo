@@ -1,0 +1,1 @@
+import{c as e,p as t}from"./index-CiJ__xIo.js";function n(){return t({queryKey:[`containers`,`all`],queryFn:()=>e(`/containers?state=&page=1&pageSize=200`)})}export{n as t};
