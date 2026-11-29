@@ -70,6 +70,20 @@ export function ContainersView() {
   const items = containers.data?.items ?? [];
   const running = items.filter((c) => c.state === "running");
 
+  if (runtime.isError) {
+    return (
+      <div className="rounded-lg border border-line">
+        <LoadError message={(runtime.error as Error).message} onRetry={() => runtime.refetch()} />
+      </div>
+    );
+  }
+  if (runtime.isLoading) {
+    return (
+      <div className="rounded-lg border border-line">
+        <TableSkeleton />
+      </div>
+    );
+  }
   if (!runtime.enabled && runtime.isSuccess) {
     return (
       <div className="rounded-lg border border-line">

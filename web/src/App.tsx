@@ -1,9 +1,10 @@
 import { useEffect } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { cn } from "@/lib/utils";
 import { Archive, Boxes, Clock, HardDrive, Network, Settings, Container, DownloadCloud } from "lucide-react";
 import { useRoute, navigate } from "@/lib/router";
 import { useAuth } from "@/stores/auth";
 import { roleLabel } from "@/lib/format";
-import { cn } from "@/lib/utils";
 import { SidebarItem } from "@/components/layout/SidebarItem";
 import { LoadError } from "@/components/ui/empty";
 import { Spinner } from "@/components/ui/spinner";
@@ -46,6 +47,7 @@ const VIEWS: Record<string, React.ComponentType> = {
 export default function App() {
   const view = useRoute();
   const { user, loaded, error, ensureSession } = useAuth();
+  const queryClient = useQueryClient();
 
   useEffect(() => {
     void ensureSession();
@@ -61,10 +63,11 @@ export default function App() {
           navigate(target);
         }
       }
-      // Ctrl/Cmd+R 刷新当前视图数据（拦截浏览器整页刷新）。
+      // Ctrl/Cmd+R 刷新数据（拦截浏览器整页刷新；失效当前查询组，
+      // 各视图的 Query 自动重新拉取）。
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "r") {
         event.preventDefault();
-        window.dispatchEvent(new CustomEvent("xrepo:refresh"));
+        void queryClient.invalidateQueries();
       }
     };
     window.addEventListener("keydown", onKey);
@@ -83,7 +86,7 @@ export default function App() {
       <div className="grid h-screen place-items-center">
         <div className="max-w-sm text-center">
           <p className="mb-1.5 text-sm font-semibold">无法访问镜像仓库服务</p>
-          <LoadError message={error ?? "未获得访问授权"} />
+          <LoadError message={error ?? "未获得访问授权"} onRetry={() => void ensureSession()} />
           <code className="mt-3 inline-block rounded bg-subtle px-2.5 py-1 font-mono text-[12px]">
             xrepo login
           </code>

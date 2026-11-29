@@ -7,6 +7,7 @@
 const TOKEN_KEY = "xrepo.token";
 
 export const getToken = () => sessionStorage.getItem(TOKEN_KEY) ?? "";
+/** 预留：服务端部署版未来提供 Web 登录时使用（当前令牌经 xrepo login 写入）。 */
 export const setToken = (token: string) => sessionStorage.setItem(TOKEN_KEY, token);
 
 export class ApiError extends Error {
@@ -31,14 +32,24 @@ export async function api<T = unknown>(
   }
 
   let response: Response;
+  // 挂起请求不设上限会让加载态永转；90s 覆盖慢接口（镜像导入走独立
+  // 的 multipart fetch，不经过这里）。
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 90_000);
   try {
     response = await fetch("/api/v1" + path, {
       method: options.method ?? "GET",
       headers,
       body: options.body,
+      signal: controller.signal,
     });
   } catch {
-    throw new ApiError("无法连接服务端", -1);
+    throw new ApiError(
+      controller.signal.aborted ? "请求超时（90 秒）" : "无法连接服务端",
+      -1,
+    );
+  } finally {
+    clearTimeout(timer);
   }
 
   const body = await response.json().catch(() => ({

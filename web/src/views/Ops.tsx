@@ -23,6 +23,7 @@ export function OpsView() {
   const [running, setRunning] = useState(false);
 
   const gc = async (dryRun: boolean) => {
+    if (!dryRun && !confirm("确认回收全部无引用数据块？此操作不可撤销。")) return;
     setRunning(true);
     try {
       const result = await api<{ deletedBlobs: number; freedBytes: number; scannedBlobs: number }>("/gc", {

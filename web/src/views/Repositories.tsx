@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useState } from "react";
+import { useQuery, useQueryClient, keepPreviousData } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { api, type Page } from "@/lib/api";
 import { formatBytes, formatTime, shortDigest } from "@/lib/format";
@@ -34,6 +34,12 @@ interface Tag {
 
 export function RepositoriesView() {
   const [keyword, setKeyword] = useState("");
+  // 搜索防抖：queryKey 直接绑 keystroke 会每键一发请求且乱序返回闪烁。
+  const [search, setSearch] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setSearch(keyword.trim()), 280);
+    return () => clearTimeout(timer);
+  }, [keyword]);
   const [createOpen, setCreateOpen] = useState(false);
   const [detail, setDetail] = useState<string | null>(null);
   const queryClient = useQueryClient();
@@ -43,8 +49,10 @@ export function RepositoriesView() {
     queryFn: () => api<{ repositoryCount: number; totalBytes: number }>("/dashboard/summary"),
   });
   const repos = useQuery({
-    queryKey: ["repos", keyword],
-    queryFn: () => api<Page<Repo>>(`/repositories?page=1&pageSize=200${keyword ? `&keyword=${encodeURIComponent(keyword)}` : ""}`),
+    queryKey: ["repos", search],
+    queryFn: () => api<Page<Repo>>(`/repositories?page=1&pageSize=200${search ? `&keyword=${encodeURIComponent(search)}` : ""}`),
+    // 上一次结果保留展示：输入新词时表格不清空闪烁。
+    placeholderData: keepPreviousData,
   });
 
   const refresh = () => {
