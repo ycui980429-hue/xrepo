@@ -57,6 +57,10 @@ func (s *Server) SetWebAssets(assets fs.FS) {
 }
 
 // registerEmbeddedWebUIFrom 挂载前端静态资源。
+//
+// 路由形态：/ 与 /index.html 返回入口页（React SPA，hash 路由无子路径）；
+// /assets/* 直接回静态文件（Vite 产物，文件名带内容摘要可长缓存）。
+// SPA 兜底：其余未知路径若 Accept 偏向 HTML 也回入口页，避免刷新 404。
 func (s *Server) registerEmbeddedWebUIFrom(assets fs.FS) {
 	fileServer := http.FileServer(http.FS(assets))
 
@@ -65,6 +69,10 @@ func (s *Server) registerEmbeddedWebUIFrom(assets fs.FS) {
 	})
 	s.engine.GET("/index.html", func(c *gin.Context) {
 		serveIndexFromFS(c, assets, fileServer)
+	})
+	s.engine.GET("/assets/:file", func(c *gin.Context) {
+		c.Writer.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		fileServer.ServeHTTP(c.Writer, c.Request)
 	})
 	logx.Info("已挂载内置控制台")
 }

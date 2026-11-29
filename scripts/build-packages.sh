@@ -28,6 +28,19 @@ fi
 cd "$ROOT_DIR"
 mkdir -p "$DIST_DIR"
 
+# ── 前端构建：控制台编进二进制（web/web.go go:embed dist）──
+# Node 不可用时跳过（沿用二进制里已有的内嵌产物，便于纯 Go 环境重打包）。
+if command -v npm >/dev/null 2>&1; then
+  echo "── 构建前端（web/）──"
+  (cd web && npm ci --silent 2>/dev/null || npm install --silent) \
+    && (cd web && npm run build --silent) \
+    && mkdir -p desktop/frontend/dist \
+    && cp -R web/dist/. desktop/frontend/dist/ \
+    && echo "前端产物已同步桌面版"
+else
+  echo "⚠ 未检测到 npm，沿用已有内嵌前端产物"
+fi
+
 for A in $ARCHS; do
   echo "── 构建 linux/$A ──"
   # 纯静态二进制：不依赖 glibc，麒麟 V10 / UOS / openEuler 通吃（方案 §4.2）。

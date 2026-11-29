@@ -1,0 +1,154 @@
+import { useEffect } from "react";
+import { Archive, Boxes, Clock, HardDrive, Network, Settings, Container, DownloadCloud } from "lucide-react";
+import { useRoute, navigate } from "@/lib/router";
+import { useAuth } from "@/stores/auth";
+import { roleLabel } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { SidebarItem } from "@/components/layout/SidebarItem";
+import { LoadError } from "@/components/ui/empty";
+import { Spinner } from "@/components/ui/spinner";
+import { useRuntimeEnabled } from "@/hooks/useRuntime";
+import { RepositoriesView } from "@/views/Repositories";
+import { ContainersView } from "@/views/Containers";
+import { VolumesView } from "@/views/Volumes";
+import { NetworksView } from "@/views/Networks";
+import { ImportView } from "@/views/Import";
+import { OpsView } from "@/views/Ops";
+import { AuditView } from "@/views/Audit";
+import { SettingsView } from "@/views/Settings";
+
+const NAV = [
+  { view: "repositories", label: "镜像仓库", icon: Archive },
+  { view: "containers", label: "容器", icon: Container },
+  { view: "volumes", label: "卷", icon: Boxes },
+  { view: "networks", label: "网络", icon: Network },
+  { view: "import", label: "导入导出", icon: DownloadCloud },
+  { view: "ops", label: "存储运维", icon: HardDrive },
+  { view: "audit", label: "审计日志", icon: Clock },
+  { view: "settings", label: "设置", icon: Settings },
+] as const;
+
+const TITLES: Record<string, string> = Object.fromEntries(NAV.map((n) => [n.view, n.label]));
+/** Ctrl+1..8 快速切换（与侧栏顺序一致）。 */
+const ORDER = NAV.map((n) => n.view);
+
+const VIEWS: Record<string, React.ComponentType> = {
+  repositories: RepositoriesView,
+  containers: ContainersView,
+  volumes: VolumesView,
+  networks: NetworksView,
+  import: ImportView,
+  ops: OpsView,
+  audit: AuditView,
+  settings: SettingsView,
+};
+
+export default function App() {
+  const view = useRoute();
+  const { user, loaded, error, ensureSession } = useAuth();
+
+  useEffect(() => {
+    void ensureSession();
+  }, [ensureSession]);
+
+  // Ctrl+1..8 切换视图（macOS 上 Cmd 组合多被系统接管，固定用 Ctrl）。
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.ctrlKey && !event.metaKey && event.key >= "1" && event.key <= "8") {
+        const target = ORDER[Number(event.key) - 1];
+        if (target) {
+          event.preventDefault();
+          navigate(target);
+        }
+      }
+      // Ctrl/Cmd+R 刷新当前视图数据（拦截浏览器整页刷新）。
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "r") {
+        event.preventDefault();
+        window.dispatchEvent(new CustomEvent("xrepo:refresh"));
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  if (!loaded) {
+    return (
+      <div className="grid h-screen place-items-center">
+        <Spinner className="size-6 text-accent" />
+      </div>
+    );
+  }
+  if (error || !user) {
+    return (
+      <div className="grid h-screen place-items-center">
+        <div className="max-w-sm text-center">
+          <p className="mb-1.5 text-sm font-semibold">无法访问镜像仓库服务</p>
+          <LoadError message={error ?? "未获得访问授权"} />
+          <code className="mt-3 inline-block rounded bg-subtle px-2.5 py-1 font-mono text-[12px]">
+            xrepo login
+          </code>
+        </div>
+      </div>
+    );
+  }
+
+  const Current = VIEWS[view] ?? RepositoriesView;
+  const roleSuffix = user.role === "admin" ? "本机管理员" : roleLabel(user.role);
+
+  return (
+    <div className="flex h-screen overflow-hidden">
+      <aside className="flex w-[208px] shrink-0 flex-col border-r border-line bg-sidebar">
+        <div className="flex h-12 shrink-0 items-center gap-2 px-3.5">
+          <span className="grid size-5 place-items-center rounded-[5px] bg-accent text-[10px] font-bold tracking-wide text-white">
+            x
+          </span>
+          <span className="text-[13px] font-semibold tracking-tight">xrepo</span>
+        </div>
+        <nav className="flex-1 space-y-0.5 overflow-y-auto px-2 py-1">
+          {NAV.map(({ view: v, label, icon }) => (
+            <SidebarItem
+              key={v}
+              active={view === v}
+              label={label}
+              icon={icon}
+              onClick={() => navigate(v)}
+            />
+          ))}
+        </nav>
+        <div className="flex items-center gap-1.5 border-t border-line px-4 py-3 text-[11px] text-ink-3">
+          <RuntimeDot />
+          <span id="runtime-foot">容器运行时</span>
+        </div>
+      </aside>
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="flex h-[46px] shrink-0 items-center justify-between px-4.5">
+          <h1 className="text-[13px] font-semibold tracking-tight">{TITLES[view] ?? "镜像仓库"}</h1>
+          <div className="flex items-center gap-3.5 text-[12px] text-ink-3">
+            <span className="font-mono text-[11px]">{location.host}</span>
+            <span>
+              {user.username}（{roleSuffix}）
+            </span>
+          </div>
+        </header>
+        <main className="flex-1 overflow-y-auto px-4.5 pb-4">
+          <Current />
+        </main>
+        <footer className="flex h-7 shrink-0 items-center justify-end border-t border-line px-4.5 text-[11px] text-ink-3">
+          <StatusBar />
+        </footer>
+      </div>
+    </div>
+  );
+}
+
+/** 运行时健康点：绿=可用，灰=不可用（数据来自 containers 视图的探测）。 */
+function RuntimeDot() {
+  const enabled = useRuntimeEnabled();
+  return <span className={cn("size-[7px] shrink-0 rounded-full", enabled ? "bg-[#22c55e]" : "bg-ink-3")} />;
+}
+
+function StatusBar() {
+  const enabled = useRuntimeEnabled();
+  return <span>{enabled ? "运行时就绪" : "运行时不可用"}</span>;
+}

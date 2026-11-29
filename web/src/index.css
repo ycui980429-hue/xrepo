@@ -1,0 +1,42 @@
+@import "tailwindcss";
+
+/* 设计语言：白底、hairline 分隔、靛蓝单强调色；阴影只给浮层。
+   令牌与 shadcn 变量对齐，便于后续扩展暗色主题。 */
+@theme {
+  --color-bg: #ffffff;
+  --color-sidebar: #fbfbfa;
+  --color-hover: #f4f4f5;
+  --color-active: #ececf1;
+  --color-subtle: #f6f7f9;
+  --color-line: #e7e8ea;
+  --color-line-strong: #d4d7dc;
+  --color-ink: #181a1f;
+  --color-ink-2: #676e79;
+  --color-ink-3: #9aa0a9;
+  --color-accent: #5157cf;
+  --color-accent-hover: #444ab8;
+  --color-accent-soft: rgba(81, 87, 207, 0.08);
+  --color-ok: #16803c;
+  --color-ok-soft: rgba(22, 128, 60, 0.09);
+  --color-warn: #b45309;
+  --color-danger: #d92d20;
+  --color-danger-soft: rgba(217, 45, 32, 0.08);
+
+  --radius: 6px;
+  --radius-lg: 10px;
+
+  --font-sans: -apple-system, "SF Pro Text", "PingFang SC", "Segoe UI",
+    "Microsoft YaHei", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+body {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--color-ink);
+  background: var(--color-bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+.tabular { font-variant-numeric: tabular-nums; }
